@@ -57,6 +57,14 @@ function dialog({ title, body, buttons, onOpen }) {
 const confirmDlg = (title, body, okLabel, cls) => dialog({ title, body: `<p>${body}</p>`, buttons: [{ l: 'Hủy', v: false }, { l: okLabel, v: true, cls: cls || 'primary' }] });
 
 /* ================= Đăng nhập & gọi API ================= */
+/* Phiên đăng nhập: đăng nhập Google 1 lần, máy chủ cấp "phiên" lưu trong cookie phiên (dùng chung mọi tab,
+   tự mất khi đóng trình duyệt hoặc bấm Đăng xuất). Không còn phải đăng nhập lại mỗi khi mở tab mới hay sau 1 giờ. */
+const Sess = {
+  path: location.pathname.replace(/[^/]*$/, ''),
+  get() { const m = document.cookie.match(/(?:^|;\s*)ipc_sess=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; },
+  set(v) { document.cookie = 'ipc_sess=' + encodeURIComponent(v) + '; path=' + this.path + '; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : ''); },
+  clear() { document.cookie = 'ipc_sess=; path=' + this.path + '; Max-Age=0; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : ''); }
+};
 const Auth = {
   tok: null, exp: 0, wait: null,
   load() { try { const o = JSON.parse(sessionStorage.getItem('ipc_idt') || 'null'); if (o && o.exp * 1000 > Date.now() + 60000) { this.tok = o.t; this.exp = o.exp; } } catch (e) { } },
@@ -94,19 +102,23 @@ const Auth = {
     try { return await this.wait; } finally { this.wait = null; }
   },
   signOut() {
+    const s = Sess.get(); Sess.clear();
+    if (s && !CFG.dev) { try { navigator.sendBeacon(CFG.apiUrl, new Blob([JSON.stringify({ sess: s, action: 'auth.logout' })], { type: 'text/plain;charset=utf-8' })); } catch (e) { } }
     this.clear(); try { sessionStorage.removeItem('ipc_dev'); } catch (e) { }
     try { google.accounts.id.disableAutoSelect(); } catch (e) { }
     location.hash = ''; location.reload();
   }
 };
 async function api(action, payload, retried) {
-  const tok = await Auth.token();
+  const sess = CFG.dev ? '' : Sess.get();
+  const cred = sess ? { sess } : { idToken: await Auth.token() };
   let res;
   try {
-    res = await fetch(CFG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ idToken: tok, action, payload: payload || {} }), redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    res = await fetch(CFG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign(cred, { action, payload: payload || {} })), redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer' });
   } catch (e) { throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'); }
   let r; try { r = JSON.parse(await res.text()); } catch (e) { throw new Error('Máy chủ phản hồi không hợp lệ (mã ' + res.status + ').'); }
-  if (r && r.auth && !retried) { Auth.clear(); return api(action, payload, true); }
+  if (r && r.sess) Sess.set(r.sess);
+  if (r && r.auth && !retried) { if (sess) Sess.clear(); else Auth.clear(); return api(action, payload, true); }
   if (r && r.denied) { const e = new Error(r.error); e.denied = true; throw e; }
   return r;
 }
