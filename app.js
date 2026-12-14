@@ -67,10 +67,10 @@ const Sess = {
 };
 const Auth = {
   tok: null, exp: 0, wait: null,
-  load() { try { const o = JSON.parse(sessionStorage.getItem('ipc_idt') || 'null'); if (o && o.exp * 1000 > Date.now() + 60000) { this.tok = o.t; this.exp = o.exp; } } catch (e) { } },
+  load() { },
   save(t) {
     let exp = 0; try { exp = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp; } catch (e) { }
-    this.tok = t; this.exp = exp; try { sessionStorage.setItem('ipc_idt', JSON.stringify({ t, exp })); } catch (e) { }
+    this.tok = t; this.exp = exp; try { sessionStorage.removeItem('ipc_idt'); } catch (e) { }
   },
   clear() { this.tok = null; this.exp = 0; try { sessionStorage.removeItem('ipc_idt'); } catch (e) { } },
   gis() {
@@ -111,6 +111,8 @@ const Auth = {
 };
 async function api(action, payload, retried) {
   const sess = CFG.dev ? '' : Sess.get();
+  if (sess) Auth.usedSess = true;
+  else if (Auth.usedSess) { Auth.usedSess = false; Auth.clear(); } // đã đăng xuất ở tab khác: không dùng lại token cũ của tab này
   const cred = sess ? { sess } : { idToken: await Auth.token() };
   let res;
   try {
