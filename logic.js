@@ -76,6 +76,11 @@ var IPC = (function () {
     ['taoLuc', 'Tạo lúc'], ['taoBoi', 'Tạo bởi'], ['suaLuc', 'Sửa lúc'], ['suaBoi', 'Sửa bởi']
   ];
 
+  /* Trường của hợp đồng hợp tác: chỉ người có quyền duyệt hợp đồng sửa được.
+   * 3 trường đầu luôn khóa; tên, MST đơn vị hợp tác và tỉ lệ là số dự kiến khi chưa ký, khóa từ khi dự án có ngày ký HĐHT. */
+  var HD_LUON = ['ngayKyHDHT', 'thoiHanHDHT', 'nguoiDaiDien'], HD_SAU_KY = ['tenDVHT', 'mstDVHT', 'tiLe'];
+  function khoaHD(k, cu) { return HD_LUON.indexOf(k) >= 0 || (HD_SAU_KY.indexOf(k) >= 0 && !!(cu && cu.ngayKyHDHT)); }
+
   /* ---------- Cấu hình mặc định (số liệu lấy từ TOOL IPC.xlsx) ---------- */
   var CONFIG = [
     { k: 'loopEmail', l: 'Email loop IPCMB', t: 'text', v: '' },
@@ -634,7 +639,7 @@ var IPC = (function () {
     normNum: normNum, addMonths: addMonths, normalizeDS: normalizeDS, hetHanHDHT: hetHanHDHT, periods: periods,
     dsStatus: dsStatus, validateDS: validateDS, STAT_DEFS: STAT_DEFS, periodStats: periodStats, kpiByPM: kpiByPM,
     monthRange: monthRange, quarterStart: quarterStart, prevMonth: prevMonth,
-    CONFIG: CONFIG, defaultConfig: defaultConfig, parseWeekly: parseWeekly, parseMarks: parseMarks, cfgNum: cfgNum, cfgMarks: cfgMarks, RAIL: RAIL,
+    khoaHD: khoaHD, CONFIG: CONFIG, defaultConfig: defaultConfig, parseWeekly: parseWeekly, parseMarks: parseMarks, cfgNum: cfgNum, cfgMarks: cfgMarks, RAIL: RAIL,
     isDateStr: isDateStr, today: today, addDays: addDays, daysBetween: daysBetween, addWorkdays: addWorkdays,
     isWorkday: isWorkday, vn: vn, normDate: normDate, normInt: normInt, normPct: normPct, str: str, pctText: pctText,
     mstFormatOk: mstFormatOk, mstChecksumOk: mstChecksumOk, normalizeProject: normalizeProject,

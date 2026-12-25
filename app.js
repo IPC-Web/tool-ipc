@@ -495,6 +495,7 @@ function inputHtml(f, v, p) {
   const id = 'f_' + f.k, P = S.perms;
   let ctl;
   const val = v === null || v === undefined ? '' : v;
+  if (!P.duyetHD && IPC.khoaHD(f.k, p)) return `<label class="f${f.wide ? ' wide' : ''}" data-k="${f.k}" for="${id}"><span>${esc(f.l)}</span><input class="in" id="${id}" value="${esc(fieldText(f, val))}" disabled><span class="hint">Tự điền khi HĐHT đã ký được duyệt.</span><span class="msg"></span></label>`;
   if (f.t === 'date') ctl = `<input class="in" type="date" id="${id}" name="${f.k}" value="${esc(val)}">`;
   else if (f.t === 'int') ctl = `<input class="in" inputmode="numeric" id="${id}" name="${f.k}" value="${esc(val)}" autocomplete="off">`;
   else if (f.t === 'num') ctl = `<input class="in" inputmode="decimal" id="${id}" name="${f.k}" value="${esc(String(val).replace('.', ','))}" autocomplete="off">`;
@@ -539,6 +540,7 @@ async function viewForm(id) {
     const o = p ? { id: p.id } : {};
     IPC.FIELDS.forEach(f => { if (f.k === 'id') return; const el = form.elements[f.k]; if (el) o[f.k] = el.value; });
     if (p && !P.suaTrangThaiHD) o.trangThaiHD = p.trangThaiHD;
+    if (p && !P.duyetHD) IPC.FIELDS.forEach(f => { if (IPC.khoaHD(f.k, p)) o[f.k] = p[f.k]; }); // ô khóa: giữ nguyên giá trị
     return o;
   };
   const mark = (errors, warnings) => {
@@ -721,7 +723,7 @@ async function userDialog(u, A) {
       <label class="f">Quyền sửa${sel('qSua', ['Có', 'Không'], v.qSua, 'Theo vai trò')}</label>
       <label class="f">Quyền xóa${sel('qXoa', ['Có', 'Không'], v.qXoa, 'Theo vai trò')}</label>
       <label class="f">Quyền xuất báo cáo${sel('qXuat', ['Có', 'Không'], v.qXuat, 'Theo vai trò')}</label>
-      <label class="f">Quyền duyệt hợp đồng${sel('qDuyetHD', ['Có', 'Không'], v.qDuyetHD, 'Không')}</label>
+      <label class="f">Quyền duyệt hợp đồng${sel('qDuyetHD', ['Có', 'Không'], v.qDuyetHD, 'Không').replace('<select', S.me.owner ? '<select' : '<select disabled')}${S.me.owner ? '' : '<span class="hint">Chỉ chủ web cấp được quyền này.</span>'}</label>
       <label class="f wide">Khu vực/CN phụ trách (CBDS)<input class="in" name="phuTrach" value="${esc(v.phuTrach || '')}" placeholder="Nhiều mã cách nhau dấu phẩy, VD: HNI, QNH…" autocomplete="off" spellcheck="false"></label>
     </form><div id="uerr"></div>`,
     buttons: [{ l: 'Hủy', v: null }, {
