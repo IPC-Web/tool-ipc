@@ -45,7 +45,11 @@ var IPC = (function () {
     { k: 'trangThaiHD', l: 'Trạng thái hoạt động', t: 'list', o: 'trangThaiHD', g: 'b12', hint: 'Quyết định hạn ký HĐHT (đã hoạt động: 120, chưa: 180 ngày làm việc).' },
     { k: 'ngayKhaiToan', l: 'Ngày có khái toán', t: 'date', g: 'b12' },
     { k: 'ngayThamDinh', l: 'Ngày có thẩm định', t: 'date', g: 'b12' },
+    { k: 'ngayKyTTDT', l: 'Ngày ký TTĐT', t: 'date', g: 'b12', hint: 'Ngày ký thuyết trình đầu tư.' },
+    { k: 'chiPhiDauTu', l: 'Chi phí đầu tư (đồng)', t: 'int', g: 'b12', hint: 'Tổng chi phí đầu tư theo TTĐT.' },
     { k: 'ngayKyHDHT', l: 'Ngày ký HĐHT', t: 'date', g: 'b12' },
+    { k: 'thoiHanHDHT', l: 'Thời hạn HĐHT (năm)', t: 'num', g: 'b12' },
+    { k: 'nguoiDaiDien', l: 'Người đại diện đơn vị hợp tác', t: 'text', g: 'b12' },
     { k: 'ngayCDTYeuCau', l: 'Ngày CĐT yêu cầu hoàn thiện hạ tầng', t: 'date', g: 'b3' },
     { k: 'ngayThiCong', l: 'Ngày thi công theo yêu cầu CĐT', t: 'date', g: 'b3' },
     { k: 'ngayHSXP', l: 'Ngày hoàn thành HSXP thi công', t: 'date', g: 'b3' },
@@ -100,6 +104,8 @@ var IPC = (function () {
     { k: 'pmKhongCapNhat', l: 'Báo PM không cập nhật quá (ngày làm việc)', t: 'int', v: 10 },
     { k: 'gioCanhBao', l: 'Giờ gửi cảnh báo hằng ngày (0–23)', t: 'hour', v: 7 },
     // 25/11/2026: báo cáo kỳ
+    // 25/12/2026: từ khóa điều khoản trọng yếu khi so hợp đồng với mẫu
+    { k: 'tuKhoaHD', l: 'Từ khóa điều khoản trọng yếu khi so HĐHT với mẫu', t: 'text', v: 'bồi thường, phạt, chấm dứt, độc quyền, tỉ lệ, tỷ lệ, doanh thu, thanh toán, thời hạn, hiệu lực, sở hữu, bảo mật, tranh chấp, bất khả kháng, chuyển nhượng, kế thừa' },
     { k: 'ngayChotSo', l: 'Ngày chốt số liệu tháng trước (1–28)', t: 'int', v: 5 }
   ];
   // "45, 30, 25" → [45, 30, 25] (giảm dần, không trùng); sai → null
@@ -202,6 +208,7 @@ var IPC = (function () {
       if (f.t === 'date') n = normDate(v);
       else if (f.t === 'int') n = normInt(v);
       else if (f.t === 'pct') n = normPct(v);
+      else if (f.t === 'num') n = normNum(v);
       else if (f.t === 'pm') n = str(v).toLowerCase();
       else n = str(v);
       if (n === null) { bad.push(f.k); n = str(v); }
@@ -455,8 +462,10 @@ var IPC = (function () {
     });
     return out.sort(function (a, b) { return a.han < b.han ? -1 : a.han > b.han ? 1 : 0; });
   }
+  // r._choOnline: hồ sơ tạo khi ký HĐHT, dự án chưa online → chưa tính kỳ đối soát
   function dsStatus(r, ps) {
     if (!r.emailCBDS) return 'chua_giao';
+    if (r._choOnline) return 'cho_online';
     var miss = DS_FIELDS.some(function (f) { return f.req && str(r[f.k]) === ''; });
     if (miss || !r.ngayBatDau) return 'thieu';
     if (ps.some(function (p) { return p.st === 'den_han'; })) return 'den_han';

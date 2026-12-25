@@ -179,6 +179,7 @@ function navItems() {
   const P = S.perms, items = [{ h: '#/', l: 'Tổng quan', i: 'home' }];
   if (P.xemDuAn) items.push({ h: '#/du-an', l: 'Dự án', i: 'list' });
   if (P.xemDoiSoat) items.push({ h: '#/doi-soat', l: 'Đối soát', i: 'file' });
+  if (P.duyetHD) items.push({ h: '#/hop-dong', l: 'Duyệt hợp đồng', i: 'check' });
   if (P.xemKPI) items.push({ h: '#/kpi', l: 'KPI', i: 'target' });
   if (P.xemDuAn) items.push({ h: '#/bao-cao-ky', l: 'Báo cáo kỳ', i: 'report' });
   if (P.import || P.quanTri) items.push({ h: '#/import', l: 'Import Excel', i: 'upload' });
@@ -241,6 +242,11 @@ async function route() {
       if (m[1] === 'moi') return await viewDsForm(null, Q);
       if (m[2] === 'sua') return await viewDsForm(decodeURIComponent(m[1]), Q);
       return await viewDsDetail(decodeURIComponent(m[1]), Q);
+    }
+    if (m[0] === 'hop-dong') {
+      if (!m[1]) return await viewHopDong(Q);
+      if (m[1] === 'mau') return await viewMauHD();
+      return await viewHopDongCT(decodeURIComponent(m[1]));
     }
     if (m[0] === 'kpi') return await viewKPI(Q);
     if (m[0] === 'bao-cao-ky') return await viewBcKy(Q);
@@ -388,7 +394,7 @@ function fieldText(f, v) {
   if (v === '' || v === null || v === undefined) return '';
   if (f.t === 'date') return vn(v);
   if (f.t === 'pct') return IPC.pctText(v);
-  if (f.t === 'int') return Number(v).toLocaleString('vi-VN');
+  if (f.t === 'int' || f.t === 'num') return Number(v).toLocaleString('vi-VN');
   if (f.t === 'pm') return ((S.userMap[v] || {}).hoTen || v) + ' (' + v + ')';
   if (f.t === 'cn') { const c = S.cn.find(x => x.ma === v); return c ? `${v} – ${c.ten}` : v; }
   return v;
@@ -419,6 +425,7 @@ async function viewDetail(id, Q) {
     <div class="tabs" role="tablist">
       <button role="tab" data-t="info" aria-selected="true">Thông tin</button>
       <button role="tab" data-t="han" aria-selected="false">Hạn các mốc</button>
+      ${deleted ? '' : '<button role="tab" data-t="hd" aria-selected="false">TTĐT và hợp đồng</button>'}
       <button role="tab" data-t="files" aria-selected="false">File đính kèm</button>
       <button role="tab" data-t="hist" aria-selected="false">Lịch sử thay đổi (${r.history.length})</button>
     </div>
@@ -435,12 +442,13 @@ async function viewDetail(id, Q) {
       </tbody></table></div>
       <div class="panel-b note">Ngày khảo sát thực tế: ${p.ngayKhaoSat ? vn(p.ngayKhaoSat) : 'chưa nhập'}. Ngày làm việc không tính thứ 7, chủ nhật và ngày nghỉ lễ trong danh mục Ngày lễ. Cảnh báo trước hạn ${S.cfg.canhBaoTruoc} ngày.</div></div>`,
     hist: () => r.history.length ? `<div class="panel"><div class="panel-b hist">${r.history.map(h => `<div class="h"><time>${esc(String(h.luc).replace('T', ' '))}</time><div><b>${esc(h.hanhDong)}</b> · ${esc(h.email)}${h.truong ? `<div class="chg">${esc(h.truong)}: <s>${esc(h.cu || '(trống)')}</s> → ${esc(h.moi || '(trống)')}</div>` : ''}${h.ghiChu ? `<div class="note">${esc(h.ghiChu)}</div>` : ''}</div></div>`).join('')}</div></div>` : `<div class="panel"><div class="empty">Chưa có thay đổi nào.</div></div>`,
-    files: () => ''
+    files: () => '', hd: () => ''
   };
   const show = (t, sync) => {
     $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === t)));
     $('#tab').innerHTML = tabs[t]();
     if (t === 'files') attachPanel($('#tab'), 'du_an', p.id);
+    if (t === 'hd') hdPanel($('#tab'), p);
     $$('[data-han]').forEach(b => b.onclick = () => editDeadline(p, b.dataset.han));
     if (sync) setHashQuery('/du-an/' + encodeURIComponent(p.id), { tab: t === 'info' ? '' : t });
   };
@@ -489,6 +497,7 @@ function inputHtml(f, v, p) {
   const val = v === null || v === undefined ? '' : v;
   if (f.t === 'date') ctl = `<input class="in" type="date" id="${id}" name="${f.k}" value="${esc(val)}">`;
   else if (f.t === 'int') ctl = `<input class="in" inputmode="numeric" id="${id}" name="${f.k}" value="${esc(val)}" autocomplete="off">`;
+  else if (f.t === 'num') ctl = `<input class="in" inputmode="decimal" id="${id}" name="${f.k}" value="${esc(String(val).replace('.', ','))}" autocomplete="off">`;
   else if (f.t === 'pct') ctl = `<input class="in" inputmode="decimal" id="${id}" name="${f.k}" value="${esc(val === '' ? '' : IPC.pctText(val))}" placeholder="VD: 25%…" autocomplete="off">`;
   else if (f.t === 'list') {
     const dis = f.k === 'trangThaiHD' && !P.suaTrangThaiHD;
@@ -689,7 +698,7 @@ function adminUsers(box, A) {
     ${A.users.map(u => `<tr><td><button type="button" class="linkbtn" data-e="${esc(u.email)}" aria-label="Sửa nhân sự ${esc(u.email)}">${esc(u.email)}</button>${String(u.email).toLowerCase() === String(A.owner).toLowerCase() ? ' <span class="tag xong">Chủ web</span>' : ''}</td><td>${esc(u.hoTen)}</td><td>${esc(u.vaiTro)}</td><td>${esc(u.phong)}</td>
       <td><span class="tag ${u.trangThai === 'Đã nghỉ' ? 'lock' : 'xong'}">${esc(u.trangThai)}</span></td><td>${yes(u.qImport)}</td><td>${yes(u.qSua)}</td><td>${yes(u.qXoa)}</td><td>${yes(u.qXuat)}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="panel-b note">Ô quyền để trống = theo vai trò: PM/TP được sửa dự án trong phạm vi; import, xóa, xuất báo cáo phải được cấp "Có". BGD luôn có toàn quyền.</div></div>`;
+    <div class="panel-b note">Ô quyền để trống = theo vai trò: PM/TP được sửa dự án trong phạm vi; import, xóa, xuất báo cáo phải được cấp "Có". BGD luôn có toàn quyền, trừ duyệt hợp đồng: chỉ chủ web và người được cấp "Quyền duyệt hợp đồng" thấy kết quả so hợp đồng, không cấp cho PM.</div></div>`;
   const open = u => userDialog(u, A);
   $('#addU').onclick = () => open(null);
   $$('[data-e]', box).forEach(b => { b.onclick = () => open(A.users.find(u => u.email === b.dataset.e)); });
@@ -712,11 +721,12 @@ async function userDialog(u, A) {
       <label class="f">Quyền sửa${sel('qSua', ['Có', 'Không'], v.qSua, 'Theo vai trò')}</label>
       <label class="f">Quyền xóa${sel('qXoa', ['Có', 'Không'], v.qXoa, 'Theo vai trò')}</label>
       <label class="f">Quyền xuất báo cáo${sel('qXuat', ['Có', 'Không'], v.qXuat, 'Theo vai trò')}</label>
+      <label class="f">Quyền duyệt hợp đồng${sel('qDuyetHD', ['Có', 'Không'], v.qDuyetHD, 'Không')}</label>
       <label class="f wide">Khu vực/CN phụ trách (CBDS)<input class="in" name="phuTrach" value="${esc(v.phuTrach || '')}" placeholder="Nhiều mã cách nhau dấu phẩy, VD: HNI, QNH…" autocomplete="off" spellcheck="false"></label>
     </form><div id="uerr"></div>`,
     buttons: [{ l: 'Hủy', v: null }, {
       l: 'Lưu nhân sự', cls: 'primary', check: async d => {
-        const f = $('#uf', d), o = {}; ['email', 'hoTen', 'vaiTro', 'phong', 'trangThai', 'kpiHDHT', 'kpiOnline', 'qImport', 'qSua', 'qXoa', 'qXuat', 'phuTrach'].forEach(k => { o[k] = f.elements[k].value.trim(); });
+        const f = $('#uf', d), o = {}; ['email', 'hoTen', 'vaiTro', 'phong', 'trangThai', 'kpiHDHT', 'kpiOnline', 'qImport', 'qSua', 'qXoa', 'qXuat', 'qDuyetHD', 'phuTrach'].forEach(k => { o[k] = f.elements[k].value.trim(); });
         try { await call('admin.saveUser', { user: o, isNew: !u }); return true; }
         catch (e) { $('#uerr', d).innerHTML = `<div class="alert err" style="margin-top:12px">${esc(e.message)}</div>`; return false; }
       }, v: true

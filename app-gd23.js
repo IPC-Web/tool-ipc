@@ -2,8 +2,8 @@
  * Dùng chung tiện ích của app.js ($, esc, call, api, dialog, toast, S, ...) và logic.js (IPC). */
 'use strict';
 
-const DS_ST = { chua_giao: 'Chưa giao CBDS', thieu: 'Thiếu thông tin', den_han: 'Đến hạn đối soát', sap_han: 'Sắp đến hạn', on: 'Đúng lịch' };
-const DS_ST_CLS = { chua_giao: 'qua_han', thieu: 'sap_han', den_han: 'qua_han', sap_han: 'sap_han', on: 'on' };
+const DS_ST = { chua_giao: 'Chưa giao CBDS', cho_online: 'Chờ online', thieu: 'Thiếu thông tin', den_han: 'Đến hạn đối soát', sap_han: 'Sắp đến hạn', on: 'Đúng lịch' };
+const DS_ST_CLS = { chua_giao: 'qua_han', cho_online: 'xong', thieu: 'sap_han', den_han: 'qua_han', sap_han: 'sap_han', on: 'on' };
 const KY_ST = { xong: 'Đã xong', den_han: 'Đến hạn', sap_han: 'Sắp đến hạn', chua: 'Chưa đến hạn' };
 const KY_CLS = { xong: 'xong', den_han: 'qua_han', sap_han: 'sap_han', chua: 'dung_han' };
 const MUC = { 1: ['Thường', 'on'], 2: ['Quan trọng', 'sap_han'], 3: ['Khẩn', 'qua_han'] };
@@ -204,7 +204,7 @@ async function viewDsList(Q) {
     const l = list.filter(d => (!q || [d.id, d.maInside, d.maDSDoiSoat, d.tenDuAn].join(' ').toLowerCase().includes(q))
       && (!f.cbds || (f.cbds === '-' ? !d.emailCBDS : d.emailCBDS === f.cbds)) && (!f.st || d._status === f.st));
     $('#cnt').textContent = `${l.length}/${list.length} hồ sơ`;
-    const ord = { chua_giao: 0, den_han: 1, thieu: 2, sap_han: 3, on: 4 };
+    const ord = { chua_giao: 0, den_han: 1, thieu: 2, sap_han: 3, on: 4, cho_online: 5 };
     l.sort((a, b) => ord[a._status] - ord[b._status] || a.tenDuAn.localeCompare(b.tenDuAn, 'vi'));
     $('#dlist').innerHTML = !list.length ? `<div class="empty"><h3>Chưa có hồ sơ đối soát</h3><p>Hồ sơ được tạo tự động khi dự án có ngày online, hoặc nạp hồ sơ đang đối soát từ biểu mẫu Excel (sheet DoiSoat).</p></div>`
       : !l.length ? `<div class="empty"><h3>Không có hồ sơ khớp bộ lọc</h3></div>`
@@ -248,6 +248,7 @@ async function viewDsDetail(id, Q) {
       ${P.bgd || (P.tpVanHanh && P.xoa) ? `<button class="btn danger" id="bDel">${ico('trash')}Xóa</button>` : ''}
     </div></div>
     ${d._status === 'thieu' ? `<div class="alert warn">Hồ sơ còn thiếu thông tin${!d.ngayBatDau ? ', trong đó có ngày bắt đầu kỳ đối soát (ngày có khách hàng đầu tiên)' : ''}. ${d._edit ? 'Bấm Cập nhật để bổ sung.' : ''}</div>` : ''}
+    ${d._choOnline ? `<div class="alert info">Dự án đã ký HĐHT, chưa có ngày online. Kỳ đối soát bắt đầu tính sau khi dự án online.</div>` : ''}
     <div class="tabs" role="tablist"><button role="tab" data-t="info">Thông tin</button><button role="tab" data-t="ky">Kỳ đối soát (${d._periods.length})</button><button role="tab" data-t="files">File đính kèm</button><button role="tab" data-t="hist">Lịch sử thay đổi (${r.history.length})</button></div>
     <div id="tab"></div>`;
   const tabs = {

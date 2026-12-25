@@ -345,3 +345,33 @@ dialog.dlg:has(details.mail) { width: min(900px, calc(100vw - 32px)); }
   .t.bc tfoot td, .t.bc tfoot th { border-top: 0; background: none; }
   .t.bc tfoot tr { background: #F8FAFC; border-top: 2px solid var(--line); }
 }
+
+/* Kiểm tra TTĐT, hợp đồng */
+.hd-list, .hd-diff { list-style: none; margin: 0; padding: 0; }
+.hd-list li { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; padding: 12px 18px; border-top: 1px solid var(--line, #DCE3EC); }
+.hd-main { min-width: 0; overflow-wrap: anywhere; }
+.hd-main .small { display: block; margin-top: 2px; }
+.hd-side { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.hd-note { margin: 6px 0 0; font-size: 14px; }
+.hd-note.warn { color: var(--orange-ink); }
+.hd-st .alert { margin: 0 18px 14px; }
+.hd-sum p { margin: 0; max-width: 78ch; }
+.hd-fl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.hd-fl .btn[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-deep); }
+.hd-key { margin-left: auto; font-size: 13px; }
+.hd-diff li { padding: 14px 18px; border-top: 1px solid var(--line, #DCE3EC); }
+.hd-diff p { margin: 8px 0 0; max-width: 90ch; line-height: 1.65; overflow-wrap: anywhere; }
+.hd-dh { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.hd-diff del, .hd-key del { color: var(--red); background: var(--red-soft); text-decoration-thickness: 1.5px; padding: 1px 2px; }
+.hd-diff ins, .hd-key ins { color: var(--green-ink); background: var(--green-soft); text-decoration: none; font-weight: 600; padding: 1px 2px; }
+.hd-more { padding: 12px 18px; border-top: 1px solid var(--line, #DCE3EC); font-size: 14px; }
+.hd-more summary { cursor: pointer; font-weight: 600; }
+.hd-more li { margin: 6px 0; overflow-wrap: anywhere; }
+.hd-re { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+.hd-re .f { flex: 1 1 220px; }
+.hd-act { justify-content: flex-end; margin-top: 14px; }
+@media (max-width: 640px) {
+  .hd-list li { flex-direction: column; gap: 8px; }
+  .hd-key { margin-left: 0; }
+  .hd-act .btn { flex: 1; }
+}
