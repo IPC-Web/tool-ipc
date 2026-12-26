@@ -56,19 +56,42 @@ async function hdPanel(box, p) {
   });
 }
 
+/* ---------- Trang gửi TTĐT, hợp đồng: chọn dự án rồi gửi ngay ---------- */
+const duocGuiHD = P => !!(P.sua && P.xemDuAn && !P.tpVanHanh);
+const boDau = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+async function viewGuiHD(Q) {
+  if (!duocGuiHD(S.perms)) { location.hash = '#/'; return; }
+  if (!S.projects) loadingView();
+  const ps = (await loadProjects()).filter(p => p.daXoa !== 'Có'), p = Q.get('da') && ps.find(x => x.id === Q.get('da'));
+  const dau = `<div class="page-head"><div><h1>Gửi TTĐT, hợp đồng</h1><p>${p ? 'Hệ thống đọc file và kiểm tra ngay sau khi gửi.' : 'Chọn dự án, sau đó gửi thuyết trình đầu tư (TTĐT) hoặc hợp đồng hợp tác (HĐHT) để kiểm tra.'}</p></div></div>`;
+  if (p) {
+    view().innerHTML = `${dau}<div class="panel gui-da"><div><b>${esc(p.tenDuAn)}</b><span class="small muted">${esc(mainCode(p))}, PM ${esc(p.tenPM)}</span></div>
+      <div class="actions"><a class="btn ghost" href="#/du-an/${encodeURIComponent(p.id)}">Mở dự án</a><a class="btn" href="#/gui-hop-dong">Chọn dự án khác</a></div></div><div id="guiBox"></div>`;
+    return hdPanel($('#guiBox'), p);
+  }
+  view().innerHTML = `${dau}<div class="panel"><div class="filters"><input class="in search" type="search" id="guiQ" placeholder="Tìm theo tên dự án, Mã Inside, chủ đầu tư, PM…" aria-label="Tìm dự án" spellcheck="false" autocomplete="off"><span class="count" id="guiN" aria-live="polite"></span></div><ul class="gui-list" id="guiL"></ul></div>`;
+  const kho = ps.slice().sort((a, b) => (a.suaLuc < b.suaLuc ? 1 : -1)).map(x => ({ x, t: boDau([x.tenDuAn, x.maInside, x.id, x.tenCDT, x.tenDVHT, x.tenPM, x.diaChi].join(' ')) }));
+  const ve = () => {
+    const q = boDau($('#guiQ').value).trim().split(/\s+/).filter(Boolean), kq = kho.filter(o => q.every(w => o.t.includes(w)));
+    $('#guiN').textContent = kq.length > 20 ? `${fmtN(kq.length)} dự án, đang hiện 20. Gõ tên để tìm` : `${kq.length} dự án`;
+    $('#guiL').innerHTML = kq.length ? kq.slice(0, 20).map(({ x }) => `<li><a href="#/gui-hop-dong?da=${encodeURIComponent(x.id)}"><b>${esc(x.tenDuAn)}</b><span class="small muted">${esc(mainCode(x))}, PM ${esc(x.tenPM)}</span></a></li>`).join('') : '<li class="empty muted">Không tìm thấy dự án phù hợp.</li>';
+  };
+  $('#guiQ').oninput = ve; ve(); if (window.innerWidth > 760) $('#guiQ').focus();
+}
+
 /* ---------- Trang duyệt ---------- */
 async function viewHopDong(Q) {
   if (!S.perms.duyetHD) { location.hash = '#/'; return; }
   loadingView();
   const r = await call('hd.list'), st = Q.get('st') || 'cho', cho = r.items.filter(x => x.trangThai === 'Chờ duyệt'), list = st === 'cho' ? cho : r.items;
-  view().innerHTML = `<div class="page-head"><div><h1>Duyệt hợp đồng</h1><p>Chỉ người có quyền duyệt hợp đồng thấy trang này.</p></div><div class="actions"><a class="btn" href="#/hop-dong/mau">Mẫu hợp đồng chuẩn (${r.soMau})</a></div></div>
+  view().innerHTML = `<div class="page-head"><div><h1>Duyệt hợp đồng</h1><p>Chỉ người có quyền duyệt hợp đồng thấy trang này.</p></div><div class="actions"><a class="btn" href="#/hop-dong/mau">Mẫu hợp đồng chuẩn (${r.soMau})</a>${duocGuiHD(S.perms) ? `<a class="btn primary" href="#/gui-hop-dong">${ico('upload')}Gửi TTĐT, hợp đồng</a>` : ''}</div></div>
     ${r.soMau ? '' : `<div class="alert warn">Chưa có mẫu HĐHT chuẩn nên hệ thống chưa so được điều khoản. <a href="#/hop-dong/mau">Tải mẫu lên</a></div>`}
     <nav class="tabs" aria-label="Lọc hồ sơ"><a href="#/hop-dong"${st === 'cho' ? ' aria-current="page"' : ''}>Chờ duyệt (${cho.length})</a><a href="#/hop-dong?st=all"${st === 'all' ? ' aria-current="page"' : ''}>Tất cả (${r.items.length})</a></nav>
     <div class="panel">${list.length ? `<div class="tw"><table class="t cards"><thead><tr><th>Dự án</th><th>Hồ sơ</th><th>Người gửi</th><th>Điểm khác</th><th>Trạng thái</th></tr></thead><tbody>
       ${list.map(x => `<tr class="click" data-id="${esc(x.id)}"><td class="name"><a class="rowlink" href="#/hop-dong/${encodeURIComponent(x.id)}"><b>${esc(x.tenDuAn)}</b></a><span>PM ${esc(x.tenPM)}</span></td>
         <td data-l="Hồ sơ">${esc(x.tenLoai)}</td><td data-l="Gửi">${esc(x.tenBoi)}<div class="small muted">${hdLuc(x.luc)}</div></td>
         <td data-l="Điểm khác">${x.docDuoc === 'Không' ? '<span class="tag qua_han">Chưa đọc được</span>' : x.soKhac === '' ? '<span class="muted">Chưa so</span>' : `${x.soKhac}${x.soNang ? ` <span class="tag qua_han">${x.soNang} nghiêm trọng</span>` : ''}`}</td>
-        <td data-l="Trạng thái">${hdTag(x.trangThai)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><h3>${st === 'cho' ? 'Không có hồ sơ chờ duyệt' : 'Chưa có hồ sơ nào'}</h3><p>PM gửi TTĐT và hợp đồng ở tab "TTĐT và hợp đồng" trong từng dự án.</p></div>`}</div>`;
+        <td data-l="Trạng thái">${hdTag(x.trangThai)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><h3>${st === 'cho' ? 'Không có hồ sơ chờ duyệt' : 'Chưa có hồ sơ nào'}</h3><p>Hồ sơ gửi ở mục <a href="#/gui-hop-dong">Gửi TTĐT, hợp đồng</a> sẽ hiện tại đây.</p></div>`}</div>`;
   $$('tr.click', view()).forEach(t => t.onclick = e => { if (!e.target.closest('a')) location.hash = '#/hop-dong/' + encodeURIComponent(t.dataset.id); });
 }
 const hdOps = ops => ops.map(o => { const t = esc(o[1]).replace(/ ¶ /g, '<br>'); return o[0] < 0 ? `<del>${t}</del>` : o[0] > 0 ? `<ins>${t}</ins>` : t; }).join(' ');

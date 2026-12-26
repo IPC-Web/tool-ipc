@@ -249,6 +249,7 @@ function navItems() {
   const P = S.perms, items = [{ h: '#/', l: 'Tổng quan', i: 'home' }];
   if (P.xemDuAn) items.push({ h: '#/du-an', l: 'Dự án', i: 'list' });
   if (P.xemDoiSoat) items.push({ h: '#/doi-soat', l: 'Đối soát', i: 'file' });
+  if (duocGuiHD(P)) items.push({ h: '#/gui-hop-dong', l: 'Gửi TTĐT, hợp đồng', i: 'upload' });
   if (P.duyetHD) items.push({ h: '#/hop-dong', l: 'Duyệt hợp đồng', i: 'check' });
   if (P.xemKPI) items.push({ h: '#/kpi', l: 'KPI', i: 'target' });
   if (P.xemDuAn) items.push({ h: '#/bao-cao-ky', l: 'Báo cáo kỳ', i: 'report' });
@@ -314,6 +315,7 @@ async function route() {
       if (m[2] === 'sua') return await viewDsForm(decodeURIComponent(m[1]), Q);
       return await viewDsDetail(decodeURIComponent(m[1]), Q, true);
     }
+    if (m[0] === 'gui-hop-dong') return await viewGuiHD(Q);
     if (m[0] === 'hop-dong') {
       if (!m[1]) return await viewHopDong(Q);
       if (m[1] === 'mau') return await viewMauHD();
@@ -501,6 +503,7 @@ function veDuAn(r, Q) {
       <div class="codes">PM: ${esc(p.tenPM)}${p.phong ? ', ' + esc(p.phong) : ''} · ${esc(p.khuVuc)} · ${esc(p.maCN)}</div>
     </div><div class="actions">
       ${canEdit ? `<a class="btn primary" href="#/du-an/${encodeURIComponent(p.id)}/sua">${ico('edit')}Cập nhật</a>` : ''}
+      ${!deleted && duocGuiHD(P) && (!locked || P.khoa) ? `<button class="btn" id="bGui">${ico('upload')}Gửi TTĐT, hợp đồng</button>` : ''}
       ${!deleted && P.khoa ? `<button class="btn" id="bLock">${ico(locked ? 'unlock' : 'lock')}${locked ? 'Mở khóa' : 'Khóa dự án'}</button>` : ''}
       ${!deleted && P.xoa && (!locked || P.bgd) ? `<button class="btn danger" id="bDel">${ico('trash')}Xóa</button>` : ''}
       ${deleted && P.bgd ? `<button class="btn blue" id="bRes">Khôi phục</button><button class="btn danger" id="bPurge">Xóa vĩnh viễn</button>` : ''}
@@ -539,6 +542,7 @@ function veDuAn(r, Q) {
   };
   $$('.tabs button').forEach(b => b.onclick = () => show(b.dataset.t, true));
   show(tabs[Q.get('tab')] ? Q.get('tab') : 'info');
+  const bGui = $('#bGui'); if (bGui) bGui.onclick = () => { show('hd', true); $('.tabs').scrollIntoView({ block: 'start' }); };
   linkDsFor(p);
   const act = async (fn, ok) => { try { await fn(); toast(ok); } catch (e) { toast(e.message, true); } };
   const bLock = $('#bLock'); if (bLock) bLock.onclick = () => act(async () => { const x = await call('project.lock', { id: p.id, lock: !locked }); upsertLocal(x.project); await viewDetail(p.id); }, locked ? 'Đã mở khóa dự án' : 'Đã khóa dự án');
