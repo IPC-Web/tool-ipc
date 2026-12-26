@@ -402,7 +402,7 @@ async function viewDsForm(id, Q) {
   loadingView();
   const P = S.perms;
   let d = null, init = {};
-  if (id) { d = (await call('ds.get', { id })).record; if (!d._edit) { toast('Bạn không sửa được hồ sơ này.', true); location.hash = '#/doi-soat/' + encodeURIComponent(id); return; } init = d; }
+  if (id) { d = (await call('ds.get', { id, gon: true })).record; if (!d._edit) { toast('Bạn không sửa được hồ sơ này.', true); location.hash = '#/doi-soat/' + encodeURIComponent(id); return; } init = d; }
   else {
     if (!P.taoDoiSoat) { location.hash = '#/doi-soat'; return; }
     if (P.cbds) init.emailCBDS = S.me.email;

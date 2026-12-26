@@ -619,7 +619,7 @@ async function viewForm(id) {
   const P = S.perms;
   let p = null;
   if (id) {
-    p = (await call('project.get', { id })).project;
+    p = (await call('project.get', { id, gon: true })).project;
     if (!P.sua || P.tpVanHanh || p.daXoa === 'Có' || (p.khoa === 'Có' && !P.khoa)) { toast('Bạn không sửa được dự án này.', true); location.hash = '#/du-an/' + encodeURIComponent(id); return; }
   } else if (!P.taoDuAn) { location.hash = '#/du-an'; return; }
   await loadProjects();
