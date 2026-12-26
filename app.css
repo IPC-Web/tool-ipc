@@ -375,3 +375,22 @@ dialog.dlg:has(details.mail) { width: min(900px, calc(100vw - 32px)); }
   .hd-key { margin-left: 0; }
   .hd-act .btn { flex: 1; }
 }
+
+/* 26/12/2026: thời hạn "Vô thời hạn", Tổng quan có 2 mục, ô số liệu bấm được */
+.han { display: flex; gap: 8px; }
+.han .in { flex: 1; min-width: 0; }
+.han .btn { flex: none; }
+.han .btn[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.ov-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.ov-bar .btn { min-height: 36px; }
+.mini-stats a { border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; text-decoration: none; color: inherit; display: block; }
+.mini-stats a:hover, .stat[href]:hover { border-color: var(--blue); }
+.mini-stats a small { display: block; font-size: 12.5px; color: var(--blue-deep); font-weight: 600; }
+a.stage-row { color: inherit; text-decoration: none; border-radius: 6px; padding: 3px 4px; margin: 0 -4px; }
+a.stage-row:hover { background: var(--line-2); }
+.stage-row .bar i.red { background: var(--red); }
+.stage-row .bar i.orange { background: var(--orange); }
+.chart-hit:hover { fill: rgba(0, 102, 179, .07); }
+.mail-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px; }
+label.f { align-content: start; }
+@media (max-width: 720px) { .ov-bar > * { width: 100%; } .ov-bar .seg a { flex: 1; text-align: center; padding: 10px 12px; } }

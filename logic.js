@@ -15,6 +15,7 @@ var IPC = (function () {
     trangThaiHD: ['Đã hoạt động', 'Chưa hoạt động'],
     coChua: ['Có', 'Chưa'],
     coKhong: ['Có', 'Không'],
+    donViFix: ['đồng/tháng', 'đồng/khách hàng/tháng'],
     cachGiaoCBDS: ['Theo khu vực/CN', 'Chia đều', 'TP Vận hành chỉ định']
   };
   var PHONG_DAU_TU = ['Đầu tư 1', 'Đầu tư 2'];
@@ -39,7 +40,9 @@ var IPC = (function () {
     { k: 'tenDVHT', l: 'Tên đơn vị hợp tác', t: 'text', g: 'tt', req: true },
     { k: 'mstDVHT', l: 'MST đơn vị hợp tác', t: 'mst', g: 'tt', hint: 'Bắt buộc, trừ khi hình thức là BQT.' },
     { k: 'portDauTu', l: 'Port đầu tư', t: 'int', g: 'tt', req: true },
-    { k: 'tiLe', l: 'Tỉ lệ dự kiến', t: 'pct', g: 'tt', req: true },
+    { k: 'tiLe', l: 'Tỉ lệ dự kiến', t: 'pct', g: 'tt', req: true, hint: 'Hợp đồng chỉ trả tiền cố định thì để trống, điền "Trả cố định".' },
+    { k: 'traFix', l: 'Trả cố định (đồng)', t: 'int', g: 'tt', hint: 'Khi hợp đồng trả số tiền cố định thay cho tỉ lệ, hoặc trả thêm ngoài tỉ lệ.' },
+    { k: 'donViFix', l: 'Đơn vị trả cố định', t: 'list', o: 'donViFix', g: 'tt' },
     { k: 'ngayGuiKSTK', l: 'Ngày gửi KSTK', t: 'date', g: 'b12' },
     { k: 'ngayKhaoSat', l: 'Ngày khảo sát thực tế', t: 'date', g: 'b12', hint: 'Mốc gốc để tính hạn khái toán, thẩm định, ký HĐHT.' },
     { k: 'trangThaiHD', l: 'Trạng thái hoạt động', t: 'list', o: 'trangThaiHD', g: 'b12', hint: 'Quyết định hạn ký HĐHT (đã hoạt động: 120, chưa: 180 ngày làm việc).' },
@@ -48,7 +51,7 @@ var IPC = (function () {
     { k: 'ngayKyTTDT', l: 'Ngày ký TTĐT', t: 'date', g: 'b12', hint: 'Ngày ký thuyết trình đầu tư.' },
     { k: 'chiPhiDauTu', l: 'Chi phí đầu tư (đồng)', t: 'int', g: 'b12', hint: 'Tổng chi phí đầu tư theo TTĐT.' },
     { k: 'ngayKyHDHT', l: 'Ngày ký HĐHT', t: 'date', g: 'b12' },
-    { k: 'thoiHanHDHT', l: 'Thời hạn HĐHT (năm)', t: 'num', g: 'b12' },
+    { k: 'thoiHanHDHT', l: 'Thời hạn HĐHT (năm)', t: 'han', g: 'b12' },
     { k: 'nguoiDaiDien', l: 'Người đại diện đơn vị hợp tác', t: 'text', g: 'b12' },
     { k: 'ngayCDTYeuCau', l: 'Ngày CĐT yêu cầu hoàn thiện hạ tầng', t: 'date', g: 'b3' },
     { k: 'ngayThiCong', l: 'Ngày thi công theo yêu cầu CĐT', t: 'date', g: 'b3' },
@@ -78,7 +81,7 @@ var IPC = (function () {
 
   /* Trường của hợp đồng hợp tác: chỉ người có quyền duyệt hợp đồng sửa được.
    * 3 trường đầu luôn khóa; tên, MST đơn vị hợp tác và tỉ lệ là số dự kiến khi chưa ký, khóa từ khi dự án có ngày ký HĐHT. */
-  var HD_LUON = ['ngayKyHDHT', 'thoiHanHDHT', 'nguoiDaiDien'], HD_SAU_KY = ['tenDVHT', 'mstDVHT', 'tiLe'];
+  var HD_LUON = ['ngayKyHDHT', 'thoiHanHDHT', 'nguoiDaiDien'], HD_SAU_KY = ['tenDVHT', 'mstDVHT', 'tiLe', 'traFix', 'donViFix'];
   function khoaHD(k, cu) { return HD_LUON.indexOf(k) >= 0 || (HD_SAU_KY.indexOf(k) >= 0 && !!(cu && cu.ngayKyHDHT)); }
 
   /* ---------- Cấu hình mặc định (số liệu lấy từ TOOL IPC.xlsx) ---------- */
@@ -86,6 +89,9 @@ var IPC = (function () {
     { k: 'loopEmail', l: 'Email loop IPCMB', t: 'text', v: '' },
     { k: 'cachGiaoCBDS', l: 'Cách giao CBDS mặc định', t: 'list', o: 'cachGiaoCBDS', v: '' },
     { k: 'nhacHetHanHDHT', l: 'Nhắc trước khi hết hạn HĐHT (ngày)', t: 'int', v: '' },
+    // 26/12/2026: đề xuất đối soát + báo cáo tự động
+    { k: 'thoiGianDoiSoat', l: 'Thời gian đối soát mặc định, tính từ ngày hết kỳ (ngày)', t: 'int', v: 70 },
+    { k: 'nhacLaiDoiSoat', l: 'Nhắc lại kỳ đối soát chưa xong, HĐHT/phụ lục hết hạn: mỗi (ngày)', t: 'int', v: 7 },
     { k: 'hanKhaiToan', l: 'Hạn có khái toán (ngày làm việc)', t: 'int', v: 60 },
     { k: 'hanThamDinh', l: 'Hạn có thẩm định (ngày làm việc)', t: 'int', v: 90 },
     { k: 'hanHDHTDaHD', l: 'Hạn ký HĐHT – dự án đã hoạt động (ngày làm việc)', t: 'int', v: 120 },
@@ -97,7 +103,8 @@ var IPC = (function () {
     { k: 'nguongTiLeCDT', l: 'Ngưỡng tỉ lệ – BQT/CĐT', t: 'pct', v: 0.1 },
     { k: 'kpiPortHDHT', l: 'KPI port ký HĐHT/tháng (mặc định)', t: 'int', v: 400 },
     { k: 'kpiPortOnline', l: 'KPI port online/tháng (mặc định)', t: 'int', v: 300 },
-    { k: 'lichBaoCaoTuan', l: 'Lịch báo cáo tuần (gửi TP + BGD)', t: 'text', v: 'Thứ 5, 15:00' },
+    { k: 'lichBaoCaoTuan', l: 'Lịch báo cáo tuần (gửi TP + BGD)', t: 'text', v: 'Thứ 5, 07:30' },
+    { k: 'lichBaoCaoDauTuan', l: 'Lịch báo cáo đầu tuần (gửi TP + BGD)', t: 'text', v: 'Thứ 2, 07:30' },
     { k: 'appUrl', l: 'Địa chỉ trang web (link trong email)', t: 'text', v: '' },
     // 24/11/2026: các mốc trước đây cố định trong code — giá trị mặc định theo TOOL IPC.xlsx
     { k: 'nguongCDTYeuCau', l: 'Cảnh báo khi ngày CĐT yêu cầu hoàn thiện còn dưới (ngày)', t: 'int', v: 90 },
@@ -128,14 +135,15 @@ var IPC = (function () {
   }
   function cfgMarks(cfg) { return parseMarks(cfg && cfg.capIMoc) || [45, 30, 25, 20, 15, 10]; }
   /* "Thứ 5, 15:00" / "thứ 2 8h" / "Chủ nhật, 9:00" → { day: 'THURSDAY', hour: 15, text: 'Thứ 5, 15:00' }.
-   * Lịch Google chỉ đặt theo giờ chẵn, nên phút phải là 00 (hoặc bỏ trống). Sai định dạng → null. */
+   * Google chạy lệch tối đa khoảng 15 phút so với phút đã đặt. Sai định dạng → null. */
   var WEEKDAY = { 2: 'MONDAY', 3: 'TUESDAY', 4: 'WEDNESDAY', 5: 'THURSDAY', 6: 'FRIDAY', 7: 'SATURDAY', 8: 'SUNDAY' };
   function parseWeekly(s) {
     var m = /^\s*(?:th[ứu]\s*([2-7])|(ch[ủu]\s*nh[ậa]t|cn))\s*[,\-–]?\s*(\d{1,2})\s*(?:(?::|h|g|giờ)\s*(\d{2})?)?\s*$/i.exec(String(s || ''));
     if (!m) return null;
     var thu = m[1] ? +m[1] : 8, hour = +m[3];
-    if (hour > 23 || (m[4] && +m[4] !== 0)) return null;
-    return { day: WEEKDAY[thu], hour: hour, text: (thu === 8 ? 'Chủ nhật' : 'Thứ ' + thu) + ', ' + ('0' + hour).slice(-2) + ':00' };
+    var phut = +(m[4] || 0);
+    if (hour > 23 || phut > 59) return null;
+    return { day: WEEKDAY[thu], hour: hour, minute: phut, text: (thu === 8 ? 'Chủ nhật' : 'Thứ ' + thu) + ', ' + ('0' + hour).slice(-2) + ':' + ('0' + phut).slice(-2) };
   }
   function defaultConfig() { var o = {}; CONFIG.forEach(function (c) { o[c.k] = c.v; }); return o; }
 
@@ -214,6 +222,7 @@ var IPC = (function () {
       else if (f.t === 'int') n = normInt(v);
       else if (f.t === 'pct') n = normPct(v);
       else if (f.t === 'num') n = normNum(v);
+      else if (f.t === 'han') n = normHan(v);
       else if (f.t === 'pm') n = str(v).toLowerCase();
       else n = str(v);
       if (n === null) { bad.push(f.k); n = str(v); }
@@ -307,8 +316,16 @@ var IPC = (function () {
   // Trường không bao giờ được thiếu (kể cả dự án cũ nhập từ file)
   var CORE_REQ = ['emailPM', 'tenDuAn', 'khuVuc'];
   // Danh sách trường bắt buộc còn trống của 1 dự án (để gắn nhãn "Thiếu hồ sơ")
+  // Bắt buộc mà còn trống. Đã có số tiền trả cố định thì không cần tỉ lệ
+  function thieuReq(f, r) { return !!f.req && str(r[f.k]) === '' && !(f.k === 'tiLe' && str(r.traFix) !== ''); }
+  // Số tiền và đơn vị trả cố định phải đi cùng nhau
+  function loiFix(r) {
+    if (str(r.traFix) !== '' && !str(r.donViFix)) return { k: 'donViFix', m: 'Chọn đơn vị trả cố định (đồng/tháng hoặc đồng/khách hàng/tháng).' };
+    if (str(r.traFix) === '' && str(r.donViFix)) return { k: 'traFix', m: 'Nhập số tiền trả cố định, hoặc bỏ chọn đơn vị.' };
+    return null;
+  }
   function missingReq(p) {
-    var out = FIELDS.filter(function (f) { return f.req && str(p[f.k]) === ''; }).map(function (f) { return f.l; });
+    var out = FIELDS.filter(function (f) { return thieuReq(f, p); }).map(function (f) { return f.l; });
     if (!str(p.mstDVHT) && p.hinhThuc && p.hinhThuc !== 'BQT') out.push(FIELD.mstDVHT.l);
     return out;
   }
@@ -327,9 +344,10 @@ var IPC = (function () {
     var thieu = [];
     function maThieu(k) { return CORE_REQ.indexOf(k) < 0 && (ctx.thieuOk || (ctx.old && str(old[k]) === '')); }
     FIELDS.forEach(function (f) {
-      if (f.req && !bad[f.k] && str(p[f.k]) === '') { if (maThieu(f.k)) thieu.push(f.l); else e(f.k, f.l + ' không được bỏ trống.'); }
+      if (!bad[f.k] && thieuReq(f, p)) { if (maThieu(f.k)) thieu.push(f.l); else e(f.k, f.l + ' không được bỏ trống.'); }
       if (f.t === 'list' && p[f.k] && LISTS[f.o].indexOf(p[f.k]) < 0) e(f.k, f.l + ': chọn một trong ' + LISTS[f.o].join(', ') + '.');
     });
+    var fx = loiFix(p); if (fx && !bad.traFix) e(fx.k, fx.m);
     // PM phải là cán bộ đầu tư đang làm việc
     if (p.emailPM) {
       var u = ctx.users[p.emailPM];
@@ -394,10 +412,14 @@ var IPC = (function () {
     { k: 'emailCBDT', l: 'Email CB phụ trách đầu tư', t: 'pm', req: true },
     { k: 'emailCBDS', l: 'Email CB phụ trách đối soát', t: 'cbds', req: true },
     { k: 'ngayKyHDHT', l: 'Ngày ký HĐHT', t: 'date', req: true },
-    { k: 'thoiHanNam', l: 'Thời hạn HĐHT (năm)', t: 'num', req: true },
+    { k: 'thoiHanNam', l: 'Thời hạn HĐHT (năm)', t: 'han', req: true },
     { k: 'kyGiaHanNam', l: 'Kỳ gia hạn (năm)', t: 'num' },
-    { k: 'tiLe', l: 'Tỉ lệ', t: 'pct', req: true },
+    { k: 'hetHanPL', l: 'Ngày hết hạn phụ lục', t: 'date', hint: 'Phụ lục có hạn riêng thì điền. Ký phụ lục mới thì sửa lại ngày này.' },
+    { k: 'tiLe', l: 'Tỉ lệ', t: 'pct', req: true, hint: 'Hợp đồng chỉ trả tiền cố định thì để trống, điền "Trả cố định".' },
+    { k: 'traFix', l: 'Trả cố định (đồng)', t: 'int' },
+    { k: 'donViFix', l: 'Đơn vị trả cố định', t: 'list', o: 'donViFix' },
     { k: 'ngayBatDau', l: 'Ngày bắt đầu kỳ đối soát', t: 'date', hint: 'Ngày có khách hàng đầu tiên. PM hoặc CBDS điền; để trống thì hệ thống nhắc hằng tuần.' },
+    { k: 'soNgayDS', l: 'Thời gian đối soát (ngày)', t: 'int', hint: 'Số ngày để hoàn tất mỗi kỳ, tính từ ngày hết kỳ. Để trống thì dùng mặc định trong Cấu hình (70 ngày).' },
     { k: 'dsDoanhThu', l: 'Đối soát doanh thu', t: 'list', o: 'coKhong', req: true },
     { k: 'kyDoanhThu', l: 'Kỳ đối soát doanh thu', t: 'list', o: 'kyDS', dep: 'dsDoanhThu' },
     { k: 'dsTienDien', l: 'Đối soát tiền điện', t: 'list', o: 'coKhong', req: true },
@@ -419,6 +441,9 @@ var IPC = (function () {
     var s = String(v).trim().replace(',', '.');
     return /^\d+(\.\d+)?$/.test(s) ? +s : null;
   }
+  // Thời hạn hợp đồng: số năm hoặc "Vô thời hạn"
+  var VO_HAN = 'Vô thời hạn';
+  function normHan(v) { return /^\s*(vô|không)\s*(xác\s*định\s*)?(thời\s*hạn|hạn)/i.test(String(v === null || v === undefined ? '' : v).normalize('NFC')) ? VO_HAN : normNum(v); }
   // Cộng tháng, giữ ngày; ngày không tồn tại thì lấy ngày cuối tháng (31/01 + 1 tháng = 28 hoặc 29/02)
   function addMonths(s, n) {
     var y = +s.slice(0, 4), m = +s.slice(5, 7) - 1 + n, d = +s.slice(8, 10);
@@ -432,6 +457,8 @@ var IPC = (function () {
       var v = raw[f.k], n;
       if (f.t === 'date') n = normDate(v);
       else if (f.t === 'num') n = normNum(v);
+      else if (f.t === 'int') n = normInt(v);
+      else if (f.t === 'han') n = normHan(v);
       else if (f.t === 'pct') n = normPct(v);
       else if (f.t === 'pm' || f.t === 'cbds') n = str(v).toLowerCase();
       else n = str(v);
@@ -447,9 +474,10 @@ var IPC = (function () {
     return addMonths(r.ngayKyHDHT, Math.round(nam * 12));
   }
   /* Các kỳ đối soát của 1 hồ sơ. done: { '<loai>|<n>': {trangThai, ngay} }.
-   * Kỳ n có hạn = ngày bắt đầu + n × độ dài kỳ. Liệt kê đến kỳ đầu tiên chưa tới hạn, không quá ngày hết hạn HĐHT. */
-  function periods(r, done, td, warnDays) {
-    var out = [], end = hetHanHDHT(r), warn = warnDays || 15;
+   * Kỳ n hết ngày han = ngày bắt đầu + n × độ dài kỳ, phải hoàn tất trước hanXong = han + thời gian đối soát (mặc định 70 ngày).
+   * den_han: đã đến kỳ, đang trong thời gian đối soát; qua_han: quá hanXong mà chưa xong. Liệt kê đến kỳ đầu tiên chưa tới hạn, không quá ngày hết hạn HĐHT. */
+  function periods(r, done, td, warnDays, soNgay) {
+    var out = [], end = hetHanHDHT(r), warn = warnDays || 15, tg = +r.soNgayDS > 0 ? +r.soNgayDS : +soNgay > 0 ? +soNgay : 70;
     if (!isDateStr(r.ngayBatDau)) return out;
     DS_LOAI.forEach(function (L) {
       if (r[L.on] !== 'Có' || !KY_MONTHS[r[L.ky]]) return;
@@ -459,20 +487,35 @@ var IPC = (function () {
         if (end && tu >= end) break;
         var d = done && done[L.k + '|' + n], st;
         if (d) st = 'xong';
+        else if (td > addDays(han, tg)) st = 'qua_han';
         else if (td >= han) st = 'den_han';
         else st = daysBetween(td, han) <= warn ? 'sap_han' : 'chua';
-        out.push({ loai: L.k, loaiTen: L.l, n: n, tu: tu, han: han, st: st, trangThai: d ? d.trangThai : '', ngay: d ? d.ngay : '', nguoi: d ? d.nguoi : '' });
+        out.push({ loai: L.k, loaiTen: L.l, n: n, tu: tu, han: han, hanXong: addDays(han, tg), st: st, trangThai: d ? d.trangThai : '', ngay: d ? d.ngay : '', nguoi: d ? d.nguoi : '' });
         if (han > td) break; // dừng sau kỳ đầu tiên chưa tới hạn
       }
     });
     return out.sort(function (a, b) { return a.han < b.han ? -1 : a.han > b.han ? 1 : 0; });
   }
+  function dsQuaHan(ps) { return (ps || []).some(function (p) { return p.st === 'qua_han'; }); }
+  // Dự án đã online nhưng PM chưa bàn giao, hoặc chưa có biên bản bàn giao cho đối soát
+  function chuaBanGiao(p) { return !!p.ngayOnline && (p.daBanGiao !== 'Có' || !p.ngayBBBanGiao); }
+  // Đang đàm phán: đã có thẩm định, chưa ký HĐHT, chưa online
+  function dangDamPhan(p) { return !!p.ngayThamDinh && !p.ngayKyHDHT && !p.ngayOnline; }
+  // Nhóm hồ sơ dùng cho Tổng quan, bộ lọc, báo cáo: mã tình trạng hoặc một trong 4 nhóm dưới
+  function dsThuoc(d, nhom, td) {
+    if (nhom === 'dang') return d._periods.length > 0;
+    if (nhom === 'qua_han') return dsQuaHan(d._periods);
+    if (nhom === 'chua_ban_giao') return !!d._chuaBanGiao;
+    if (nhom === 'het_han') return (!!d._hetHan && d._hetHan <= td) || (isDateStr(d.hetHanPL) && d.hetHanPL <= td);
+    return d._status === nhom;
+  }
   // r._choOnline: hồ sơ tạo khi ký HĐHT, dự án chưa online → chưa tính kỳ đối soát
   function dsStatus(r, ps) {
     if (!r.emailCBDS) return 'chua_giao';
     if (r._choOnline) return 'cho_online';
-    var miss = DS_FIELDS.some(function (f) { return f.req && str(r[f.k]) === ''; });
+    var miss = DS_FIELDS.some(function (f) { return thieuReq(f, r); });
     if (miss || !r.ngayBatDau) return 'thieu';
+    if (dsQuaHan(ps)) return 'qua_han';
     if (ps.some(function (p) { return p.st === 'den_han'; })) return 'den_han';
     if (ps.some(function (p) { return p.st === 'sap_han'; })) return 'sap_han';
     return 'on';
@@ -480,7 +523,7 @@ var IPC = (function () {
   /* ctx: { old, users, kv, cn, others:[{id,maDSDoiSoat,maInside}], project (dự án liên kết), bad } */
   var CORE_DS = ['maInside', 'tenDuAn'];
   function missingDS(r) {
-    return DS_FIELDS.filter(function (f) { return (f.req && str(r[f.k]) === '') || (f.dep && r[f.dep] === 'Có' && !str(r[f.k])); }).map(function (f) { return f.l; });
+    return DS_FIELDS.filter(function (f) { return thieuReq(f, r) || (f.dep && r[f.dep] === 'Có' && !str(r[f.k])); }).map(function (f) { return f.l; });
   }
   function validateDS(r, ctx) {
     var E = [], W = [];
@@ -491,11 +534,12 @@ var IPC = (function () {
     var old = ctx.old || null, thieu = [];
     function maThieu(k) { return CORE_DS.indexOf(k) < 0 && (ctx.thieuOk || (old && str(old[k]) === '')); }
     DS_FIELDS.forEach(function (f) {
-      if (f.req && !bad[f.k] && str(r[f.k]) === '') { if (maThieu(f.k)) thieu.push(f.l); else e(f.k, f.l + ' không được bỏ trống.'); }
+      if (!bad[f.k] && thieuReq(f, r)) { if (maThieu(f.k)) thieu.push(f.l); else e(f.k, f.l + ' không được bỏ trống.'); }
       if (f.t === 'list' && r[f.k] && LISTS[f.o].indexOf(r[f.k]) < 0) e(f.k, f.l + ': chọn một trong ' + LISTS[f.o].join(', ') + '.');
       if (f.dep && r[f.dep] === 'Có' && !r[f.k]) { if (maThieu(f.k)) thieu.push(f.l); else e(f.k, 'Chọn ' + f.l.toLowerCase() + ' khi đã chọn Có.'); }
     });
     if (thieu.length) W.push({ k: 'thieuHoSo', m: 'Thiếu hồ sơ, cần bổ sung: ' + thieu.join(', ') + '.', code: 'thieuHoSo' });
+    var fx = loiFix(r); if (fx && !bad.traFix) e(fx.k, fx.m);
     var u = r.emailCBDS && ctx.users[r.emailCBDS];
     if (r.emailCBDS && (!u || u.vaiTro !== 'CBDS' || u.trangThai === 'Đã nghỉ')) e('emailCBDS', 'Cán bộ đối soát phải là CBDS đang làm việc trong danh sách nhân sự.');
     var pm = r.emailCBDT && ctx.users[r.emailCBDT];
@@ -639,6 +683,7 @@ var IPC = (function () {
     normNum: normNum, addMonths: addMonths, normalizeDS: normalizeDS, hetHanHDHT: hetHanHDHT, periods: periods,
     dsStatus: dsStatus, validateDS: validateDS, STAT_DEFS: STAT_DEFS, periodStats: periodStats, kpiByPM: kpiByPM,
     monthRange: monthRange, quarterStart: quarterStart, prevMonth: prevMonth,
+    VO_HAN: VO_HAN, normHan: normHan, dsQuaHan: dsQuaHan, dsThuoc: dsThuoc, chuaBanGiao: chuaBanGiao, dangDamPhan: dangDamPhan,
     khoaHD: khoaHD, CONFIG: CONFIG, defaultConfig: defaultConfig, parseWeekly: parseWeekly, parseMarks: parseMarks, cfgNum: cfgNum, cfgMarks: cfgMarks, RAIL: RAIL,
     isDateStr: isDateStr, today: today, addDays: addDays, daysBetween: daysBetween, addWorkdays: addWorkdays,
     isWorkday: isWorkday, vn: vn, normDate: normDate, normInt: normInt, normPct: normPct, str: str, pctText: pctText,

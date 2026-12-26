@@ -394,6 +394,7 @@ function fieldText(f, v) {
   if (v === '' || v === null || v === undefined) return '';
   if (f.t === 'date') return vn(v);
   if (f.t === 'pct') return IPC.pctText(v);
+  if (f.t === 'han') return isNaN(+v) ? v : Number(v).toLocaleString('vi-VN');
   if (f.t === 'int' || f.t === 'num') return Number(v).toLocaleString('vi-VN');
   if (f.t === 'pm') return ((S.userMap[v] || {}).hoTen || v) + ' (' + v + ')';
   if (f.t === 'cn') { const c = S.cn.find(x => x.ma === v); return c ? `${v} – ${c.ten}` : v; }
@@ -491,6 +492,19 @@ function pmOptions(current) {
   if (current && !list.some(u => u.email === current) && S.userMap[current]) list.push(S.userMap[current]);
   return list.sort((a, b) => (a.hoTen || '').localeCompare(b.hoTen || '', 'vi'));
 }
+// Thời hạn hợp đồng: gõ số năm, hoặc bấm nút để chọn "Vô thời hạn" (bấm lại để bỏ)
+function hanCtl(f, val, id, dis) {
+  const vo = val === IPC.VO_HAN;
+  return `<span class="han"><input class="in" inputmode="decimal" id="${id}" name="${f.k}" value="${esc(String(val).replace('.', ','))}" placeholder="VD: 10…" autocomplete="off"${dis}><button type="button" class="btn" data-vohan="${id}" aria-pressed="${vo}"${dis}>Vô thời hạn</button></span>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-vohan]'); if (!b) return;
+  e.preventDefault();
+  const i = document.getElementById(b.dataset.vohan), vo = i.value !== IPC.VO_HAN;
+  i.value = vo ? IPC.VO_HAN : ''; b.setAttribute('aria-pressed', String(vo));
+  i.dispatchEvent(new Event('input', { bubbles: true })); if (!vo) i.focus();
+});
+document.addEventListener('input', e => { const b = e.target.id && document.querySelector(`[data-vohan="${e.target.id}"]`); if (b) b.setAttribute('aria-pressed', String(e.target.value === IPC.VO_HAN)); });
 function inputHtml(f, v, p) {
   const id = 'f_' + f.k, P = S.perms;
   let ctl;
@@ -498,6 +512,7 @@ function inputHtml(f, v, p) {
   if (!P.duyetHD && IPC.khoaHD(f.k, p)) return `<label class="f${f.wide ? ' wide' : ''}" data-k="${f.k}" for="${id}"><span>${esc(f.l)}</span><input class="in" id="${id}" value="${esc(fieldText(f, val))}" disabled><span class="hint">Tự điền khi HĐHT đã ký được duyệt.</span><span class="msg"></span></label>`;
   if (f.t === 'date') ctl = `<input class="in" type="date" id="${id}" name="${f.k}" value="${esc(val)}">`;
   else if (f.t === 'int') ctl = `<input class="in" inputmode="numeric" id="${id}" name="${f.k}" value="${esc(val)}" autocomplete="off">`;
+  else if (f.t === 'han') ctl = hanCtl(f, val, id, '');
   else if (f.t === 'num') ctl = `<input class="in" inputmode="decimal" id="${id}" name="${f.k}" value="${esc(String(val).replace('.', ','))}" autocomplete="off">`;
   else if (f.t === 'pct') ctl = `<input class="in" inputmode="decimal" id="${id}" name="${f.k}" value="${esc(val === '' ? '' : IPC.pctText(val))}" placeholder="VD: 25%…" autocomplete="off">`;
   else if (f.t === 'list') {
@@ -760,7 +775,7 @@ function adminConfig(box, A) {
   box.innerHTML = `<form class="panel" id="cf"><div class="panel-h"><h2>Cấu hình</h2><button class="btn primary">Lưu cấu hình</button></div><div class="panel-b grid-f">
     ${A.config.map(c => `<label class="f">${esc(c.l)}${c.t === 'list' ? `<select class="in" name="${c.k}"><option value="">— Chưa chọn —</option>${IPC.LISTS[c.o].map(o => `<option${o === c.v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
       : `<input class="in" name="${c.k}" value="${esc(c.t === 'pct' && c.v !== '' ? IPC.pctText(c.v) : c.v)}"${c.t === 'int' ? ' inputmode="numeric"' : ''}>`}${c.v === '' ? '<span class="hint" style="color:var(--orange-ink)">Cần cung cấp</span>' : ''}</label>`).join('')}
-    </div><div class="panel-b note">Số ngày, ngưỡng cảnh báo và KPI mặc định lấy theo file TOOL IPC.xlsx. Đổi số ngày làm hạn của mọi dự án được tính lại (trừ hạn đã sửa tay). "Lịch báo cáo tuần" nhập dạng Thứ 5, 15:00 (Thứ 2 → Thứ 7 hoặc Chủ nhật, giờ chẵn); lưu xong hệ thống tự cài lại lịch gửi.</div></form>`;
+    </div><div class="panel-b note">Số ngày, ngưỡng cảnh báo và KPI mặc định lấy theo file TOOL IPC.xlsx. Đổi số ngày làm hạn của mọi dự án được tính lại (trừ hạn đã sửa tay). Lịch báo cáo nhập dạng Thứ 5, 07:30 (Thứ 2 → Thứ 7 hoặc Chủ nhật), Google có thể chạy lệch khoảng 15 phút; lưu xong hệ thống tự cài lại lịch gửi.</div></form>`;
   $('#cf').onsubmit = async e => {
     e.preventDefault(); const o = {};
     A.config.forEach(c => { o[c.k] = e.target.elements[c.k].value.trim(); });

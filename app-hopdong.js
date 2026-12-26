@@ -3,7 +3,7 @@
 const HD_ST_CLS = { 'Chờ duyệt': 'sap_han', 'Đã duyệt': 'xong', 'Trả lại': 'qua_han', 'Đã thay bản mới': '' };
 const HD_MUC = { 3: ['Nghiêm trọng', 'qua_han'], 2: ['Cần xem', 'sap_han'], 1: ['Nhẹ', ''] };
 const HD_LOAI_KHAC = { thieu: 'Bị bỏ so với bản gốc', them: 'Thêm mới', sua: 'Sửa nội dung' };
-const DC_ST = { khop: ['Khớp', 'xong'], lech: ['Lệch', 'qua_han'], chua_nhap: ['Dự án chưa nhập', 'sap_han'], khong_doc: ['Không đọc được', ''] };
+const DC_ST = { khop: ['Khớp', 'xong'], lech: ['Lệch', 'qua_han'], chua_nhap: ['Dự án chưa nhập', 'sap_han'], khong_doc: ['Không đọc được', ''], khong_co: ['Không có', ''] };
 const hdLuc = s => { const [d, t] = String(s || '').split('T'); return d ? `${vn(d)}${t ? ' ' + t.slice(0, 5) : ''}` : ''; };
 const hdTag = s => `<span class="tag ${HD_ST_CLS[s] || ''}">${esc(s)}</span>`;
 
@@ -80,6 +80,7 @@ async function viewHopDongCT(id, data) {
   const dem = [3, 2, 1].map(m => s ? s.muc.filter(x => x.mucDo === m).length : 0);
   const input = x => { // bản có nhiều pháp nhân (liên danh): điền sẵn pháp nhân đầu tiên
     const v = x.file === '' ? '' : x.k === 'mstDVHT' ? String(x.file).split('; ')[0] : x.t === 'pct' ? IPC.pctText(x.file) : x.file;
+    if (x.k === 'donViFix') return `<select class="in" name="donViFix" aria-label="${esc(x.l)} lưu vào dự án"><option value="">— Chọn —</option>${IPC.LISTS.donViFix.map(o => `<option${o === x.file ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
     return `<input class="in" name="${x.k}" aria-label="${esc(x.l)} lưu vào dự án" ${x.t === 'date' ? 'type="date"' : x.t === 'so' || x.t === 'pct' ? 'inputmode="decimal"' : ''} value="${esc(x.t === 'so' ? String(v).replace('.', ',') : v)}" autocomplete="off">`;
   };
   view().innerHTML = `<a class="back" href="${P.duyetHD ? '#/hop-dong' : '#/du-an/' + encodeURIComponent(it.maDuAn) + '?tab=hd'}">${ico('back')}${P.duyetHD ? 'Duyệt hợp đồng' : 'Quay lại dự án'}</a>
@@ -90,7 +91,7 @@ async function viewHopDongCT(id, data) {
     ${k.loi ? `<div class="alert err"><b>Chưa đọc được file.</b> ${esc(k.loi)}</div>` : ''}
     ${k.luuY.length ? `<div class="alert warn">${k.luuY.length > 1 ? `<ul>${k.luuY.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : esc(k.luuY[0])}</div>` : ''}
     ${r.doiChieu.length ? `<form class="panel" id="hdF"><div class="panel-h"><h2>Thông tin đọc được từ file</h2></div><div class="tw"><table class="t cards"><thead><tr><th>Thông tin</th><th>Trong file</th><th>Đang có trên dự án</th><th>Kết quả</th>${luu ? '<th>Lưu vào dự án</th>' : ''}</tr></thead><tbody>
-      ${r.doiChieu.map(x => `<tr><td class="name"><b>${esc(x.l)}</b></td><td data-l="Trong file">${esc(hdVal(x, x.file)) || '<span class="muted">Không đọc được</span>'}</td><td data-l="Trên dự án">${esc(hdVal(x, x.da)) || '<span class="muted">Chưa nhập</span>'}</td>
+      ${r.doiChieu.map(x => `<tr><td class="name"><b>${esc(x.l)}</b></td><td data-l="Trong file">${esc(hdVal(x, x.file)) || `<span class="muted">${x.st === 'khong_co' ? '—' : 'Không đọc được'}</span>`}</td><td data-l="Trên dự án">${esc(hdVal(x, x.da)) || '<span class="muted">Chưa nhập</span>'}</td>
         <td data-l="Kết quả"><span class="tag ${DC_ST[x.st][1]}">${DC_ST[x.st][0]}</span></td>${luu ? `<td data-l="Lưu">${input(x)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
       ${luu ? '<div class="panel-b note">Sửa lại nếu hệ thống đọc sai. Ô để trống thì giữ nguyên giá trị trên dự án.</div>' : ''}
       ${k.tiLeCacCau.length ? `<details class="hd-more"><summary>Các câu có tỉ lệ doanh thu trong hợp đồng (${k.tiLeCacCau.length})</summary><ul>${k.tiLeCacCau.map(x => `<li><b>${IPC.pctText(x.v)}</b> ${esc(x.cau)}</li>`).join('')}</ul></details>` : ''}</form>` : ''}
