@@ -580,22 +580,31 @@ var IPC = (function () {
   /* KPI theo PM cho tháng ym ('yyyy-mm'):
    * port ký HĐHT = Σ port đầu tư của dự án có ngày ký HĐHT trong tháng; port online = Σ port FPT khai báo có ngày online trong tháng.
    * Quý: lũy kế từ đầu quý đến hết tháng ym, chỉ tiêu = KPI tháng × số tháng đã qua của quý. */
+  /* KPI xét riêng từng chỉ tiêu (ký HĐHT, online) - chủ web chốt 26/12/2026:
+   * Đạt: port trong tháng đủ KPI, hoặc lũy kế quý đủ KPI × số tháng đã qua của quý (vượt tháng trước bù tháng sau trong cùng quý).
+   * Cảnh báo đỏ: tháng này và tháng liền trước đều chưa đạt cùng chỉ tiêu đó. */
+  var KPI_KQ = { dat: 'Đạt', chua: 'Chưa đạt', do: '2 tháng liên tiếp chưa đạt' };
+  function soThangQuy(ym) { return (+ym.slice(5, 7)) - (+quarterStart(ym).slice(5, 7)) + 1; }
+  function kpiDat(ps, ym, k, t) {
+    var r = monthRange(ym);
+    return periodStats(ps, r.from, r.to)[k] >= t || periodStats(ps, quarterStart(ym) + '-01', r.to)[k] >= t * soThangQuy(ym);
+  }
+  function kpiKetQua(ps, ym, k, t) { return kpiDat(ps, ym, k, t) ? 'dat' : kpiDat(ps, prevMonth(ym), k, t) ? 'chua' : 'do'; }
   function kpiByPM(ps, users, cfg, ym) {
     var pms = Object.keys(users).map(function (e) { return users[e]; }).filter(function (u) {
       return u.vaiTro === 'PM' && PHONG_DAU_TU.indexOf(u.phong) >= 0 && u.trangThai !== 'Đã nghỉ';
     });
-    var mr = monthRange(ym), prev = monthRange(prevMonth(ym)), qs = quarterStart(ym);
-    var qFrom = qs + '-01', nMonths = (+ym.slice(5, 7)) - (+qs.slice(5, 7)) + 1;
+    var mr = monthRange(ym), qFrom = quarterStart(ym) + '-01', nMonths = soThangQuy(ym);
     return pms.map(function (u) {
       var mine = ps.filter(function (p) { return p.emailPM === u.email; });
       var tHD = +u.kpiHDHT || +cfg.kpiPortHDHT || 0, tON = +u.kpiOnline || +cfg.kpiPortOnline || 0;
-      var m = periodStats(mine, mr.from, mr.to), pv = periodStats(mine, prev.from, prev.to), q = periodStats(mine, qFrom, mr.to);
-      var datThang = m.portHDHT >= tHD && m.portOnline >= tON, datThangTruoc = pv.portHDHT >= tHD && pv.portOnline >= tON;
+      var m = periodStats(mine, mr.from, mr.to), q = periodStats(mine, qFrom, mr.to);
+      var kHD = kpiKetQua(mine, ym, 'portHDHT', tHD), kON = kpiKetQua(mine, ym, 'portOnline', tON);
       return {
         email: u.email, hoTen: u.hoTen, phong: u.phong, kpiHDHT: tHD, kpiOnline: tON,
         thang: m, quy: q, quyKpiHDHT: tHD * nMonths, quyKpiOnline: tON * nMonths,
-        datThang: datThang, datQuy: q.portHDHT >= tHD * nMonths && q.portOnline >= tON * nMonths,
-        khongDat2Thang: !datThang && !datThangTruoc
+        kqHDHT: kHD, kqOnline: kON, datThang: kHD === 'dat' && kON === 'dat', datQuy: q.portHDHT >= tHD * nMonths && q.portOnline >= tON * nMonths,
+        khongDat2Thang: kHD === 'do' || kON === 'do'
       };
     });
   }
@@ -681,7 +690,7 @@ var IPC = (function () {
     LISTS: LISTS, PHONG_DAU_TU: PHONG_DAU_TU, FIELDS: FIELDS, FIELD: FIELD, GROUPS: GROUPS, SYS_COLS: SYS_COLS,
     DS_FIELDS: DS_FIELDS, DS_FIELD: DS_FIELD, DS_SYS: DS_SYS, DS_LOAI: DS_LOAI, KY_MONTHS: KY_MONTHS,
     normNum: normNum, addMonths: addMonths, normalizeDS: normalizeDS, hetHanHDHT: hetHanHDHT, periods: periods,
-    dsStatus: dsStatus, validateDS: validateDS, STAT_DEFS: STAT_DEFS, periodStats: periodStats, kpiByPM: kpiByPM,
+    dsStatus: dsStatus, validateDS: validateDS, STAT_DEFS: STAT_DEFS, periodStats: periodStats, KPI_KQ: KPI_KQ, kpiByPM: kpiByPM,
     monthRange: monthRange, quarterStart: quarterStart, prevMonth: prevMonth,
     VO_HAN: VO_HAN, normHan: normHan, dsQuaHan: dsQuaHan, dsThuoc: dsThuoc, chuaBanGiao: chuaBanGiao, dangDamPhan: dangDamPhan,
     khoaHD: khoaHD, CONFIG: CONFIG, defaultConfig: defaultConfig, parseWeekly: parseWeekly, parseMarks: parseMarks, cfgNum: cfgNum, cfgMarks: cfgMarks, RAIL: RAIL,
