@@ -102,7 +102,7 @@ const Auth = {
     try { return await this.wait; } finally { this.wait = null; }
   },
   signOut() {
-    const s = Sess.get(); Sess.clear();
+    const s = Sess.get(); Sess.clear(); Kho.xoa();
     if (s && !CFG.dev) { try { navigator.sendBeacon(CFG.apiUrl, new Blob([JSON.stringify({ sess: s, action: 'auth.logout' })], { type: 'text/plain;charset=utf-8' })); } catch (e) { } }
     this.clear(); try { sessionStorage.removeItem('ipc_dev'); } catch (e) { }
     try { google.accounts.id.disableAutoSelect(); } catch (e) { }
@@ -125,8 +125,9 @@ async function api(action, payload, retried) {
   return r;
 }
 // Gọi API, lỗi thì báo và ném tiếp
+const DOC = new Set(['init', 'boot', 'projects.list', 'project.get', 'alerts.list', 'ds.list', 'ds.get', 'files.list', 'files.download', 'hd.project', 'hd.list', 'hd.detail', 'hd.download', 'mau.list', 'bc.data', 'admin.get', 'admin.log', 'admin.jobs', 'admin.previewJob']);
 async function call(action, payload) {
-  const r = await api(action, payload);
+  let r; try { r = await api(action, payload); } finally { if (!DOC.has(action)) daGhi(); }
   if (!r || r.ok === false) { const e = new Error((r && r.error) || 'Lỗi máy chủ'); e.data = r; throw e; }
   return r;
 }
@@ -153,7 +154,7 @@ function gate(o) {
 }
 
 /* ================= Trạng thái ================= */
-const S = { projects: null, filters: { q: '', phong: '', pm: '', kv: '', health: '', stage: '' }, showDeleted: false, dirty: false };
+const S = { projects: null, filters: { q: '', phong: '', pm: '', kv: '', health: '', stage: '' }, showDeleted: false, dirty: false, ver: 0, luc: 0, vet: '' };
 const ROLE_NAME = { BGD: 'Giám đốc trung tâm', TP: 'Trưởng phòng', PM: 'Cán bộ đầu tư', CBDS: 'Cán bộ đối soát' };
 const ST_TEXT = { xong: 'Đã xong', xong_tre: 'Xong trễ hạn', qua_han: 'Quá hạn', sap_han: 'Sắp đến hạn', dung_han: 'Đúng tiến độ', cho: 'Chưa đến bước' };
 const HEALTH_TEXT = { qua_han: 'Có mốc quá hạn', sap_han: 'Có mốc sắp đến hạn', on: 'Đúng tiến độ' };
@@ -161,6 +162,75 @@ const HEALTH_TEXT = { qua_han: 'Có mốc quá hạn', sap_han: 'Có mốc sắp
 function setInit(r) {
   Object.assign(S, { me: r.me, perms: r.perms, cfg: r.cfg, today: r.today, hol: r.holidays || {}, kv: r.kv, cn: r.cn, users: r.users });
   S.userMap = {}; r.users.forEach(u => { S.userMap[u.email] = u; });
+}
+
+/* ================= Kho tạm: mở trang thấy số liệu ngay, bản mới lấy ngầm =================
+   Số liệu lần tải gần nhất nằm trong IndexedDB, mã hóa AES-GCM. Khóa nằm trong cookie phiên nên mất khi đóng trình duyệt;
+   đăng xuất hoặc hết quyền thì xóa kho. Lỗi ở đây chỉ làm trang tải chậm như thường, không chặn việc dùng tool. */
+const Kho = {
+  ver: (document.currentScript && document.currentScript.src.split('v=')[1]) || '',
+  ai() { if (CFG.dev) { try { return sessionStorage.getItem('ipc_dev') || ''; } catch (e) { return ''; } } return Sess.get().split('|')[0]; },
+  db() { return new Promise((ok, loi) => { const q = indexedDB.open('ipc_kho', 1); q.onupgradeneeded = () => q.result.createObjectStore('k'); q.onsuccess = () => ok(q.result); q.onerror = () => loi(q.error); }); },
+  async lam(kieu, fn) { const db = await this.db(); try { return await new Promise((ok, loi) => { const t = db.transaction('k', kieu), q = fn(t.objectStore('k')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => loi(t.error); }); } finally { db.close(); } },
+  async khoa(tao) {
+    const m = document.cookie.match(/(?:^|;\s*)ipc_k=([0-9a-f]{64})/); let h = m && m[1];
+    if (!h) { if (!tao) return null; h = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''); document.cookie = 'ipc_k=' + h + '; path=' + Sess.path + '; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : ''); }
+    return crypto.subtle.importKey('raw', new Uint8Array(h.match(/../g).map(x => parseInt(x, 16))), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  },
+  async doc() {
+    try {
+      const ai = this.ai(), k = ai && await this.khoa(false); if (!k) { this.xoa(); return null; }
+      const o = await this.lam('readonly', s => s.get('boot')); if (!o) return null;
+      const r = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: o.iv }, k, o.d)));
+      return r.ver === this.ver && r.ai === ai ? r.boot : null;
+    } catch (e) { return null; }
+  },
+  async ghi(boot) {
+    try {
+      const ai = this.ai(), v = S.ver; if (!ai) return;
+      const k = await this.khoa(true), iv = crypto.getRandomValues(new Uint8Array(12));
+      const d = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify({ ver: this.ver, ai, boot })));
+      if (S.ver === v && this.ai() === ai) await this.lam('readwrite', s => s.put({ iv, d }, 'boot'));
+    } catch (e) { /* trình duyệt chặn lưu: bỏ qua */ }
+  },
+  async xoa() { try { document.cookie = 'ipc_k=; path=' + Sess.path + '; Max-Age=0'; await this.lam('readwrite', s => s.clear()); } catch (e) { } }
+};
+function apBoot(r) {
+  setInit(r);
+  if (r.projects && !S.showDeleted) S.projects = r.projects;
+  if (r.records) S.ds = r.records;
+  if (r.alerts) ALERT_CACHE = { t: Date.now(), a: r.alerts };
+}
+const dauVet = r => JSON.stringify([r.me, r.perms, r.cfg, r.today, r.holidays, r.kv, r.cn, r.users, r.projects, r.records, r.alerts]);
+function baoMoi(txt, nut) {
+  const e = $('#sync'); if (!e) return;
+  e.hidden = !txt; e.innerHTML = txt ? `<span>${esc(txt)}</span>${nut ? '<button type="button">Xem</button>' : ''}` : '';
+  if (nut) $('button', e).onclick = () => { baoMoi(''); route(); };
+}
+let dangLay = null, henLay = 0;
+// Vừa ghi dữ liệu: bỏ kho cũ, lấy lại bản mới sau vài giây
+function daGhi() { S.ver++; Kho.lam('readwrite', s => s.clear()).catch(() => { }); clearTimeout(henLay); henLay = setTimeout(() => { if (S.me) capNhat(); }, 3000); }
+function capNhat() {
+  if (dangLay) return dangLay;
+  const v = S.ver; let r = null;
+  dangLay = (async () => {
+    baoMoi('Đang cập nhật số liệu…');
+    try { r = await call('boot'); } catch (e) {
+      baoMoi('');
+      if (e.denied) { Kho.xoa(); S.me = null; gate({ error: e.message }); } else toast('Chưa lấy được số liệu mới: ' + e.message, true);
+      return;
+    }
+    if (S.ver !== v) return; // có người vừa ghi trong lúc tải: bản này có thể cũ, bỏ
+    const moi = dauVet(r), khac = moi !== S.vet, quyen = JSON.stringify([r.me, r.perms]) !== JSON.stringify([S.me, S.perms]);
+    S.vet = moi; S.luc = Date.now(); apBoot(r); Kho.ghi(r); baoMoi('');
+    if (!$('#view') || (quyen && !S.dirty)) { shell(); return route(); } // vừa đăng nhập lại, hoặc quyền thay đổi
+    const p = (location.hash.slice(1).split('?')[0] || '/').split('/').filter(Boolean);
+    if (!khac || !(p.length === 0 || (p.length === 1 && ['du-an', 'doi-soat', 'kpi'].includes(p[0])))) return;
+    const a = document.activeElement;
+    if (S.dirty || $('dialog[open]') || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) return baoMoi('Có số liệu mới', true);
+    const y = window.scrollY; await route(); window.scrollTo(0, y);
+  })().finally(() => { dangLay = null; if (r && S.ver !== v) capNhat(); });
+  return dangLay;
 }
 async function loadProjects(force) {
   if (S.projects && !force) return S.projects;
@@ -226,6 +296,7 @@ async function route() {
     S.dirty = false;
   }
   lastHash = h;
+  if (S.luc && Date.now() - S.luc > 120000) capNhat(); // số liệu quá 2 phút: lấy bản mới ngầm
   markNav(); window.scrollTo(0, 0);
   const [path, qs] = h.slice(1).split('?'), Q = new URLSearchParams(qs || '');
   const m = path.split('/').filter(Boolean);
@@ -234,14 +305,14 @@ async function route() {
       if (!m[1]) return await viewProjects(Q);
       if (m[1] === 'moi') return await viewForm(null);
       if (m[2] === 'sua') return await viewForm(decodeURIComponent(m[1]));
-      return await viewDetail(decodeURIComponent(m[1]), Q);
+      return await viewDetail(decodeURIComponent(m[1]), Q, true);
     }
     if (m[0] === 'import') return viewImport();
     if (m[0] === 'doi-soat') {
       if (!m[1]) return await viewDsList(Q);
       if (m[1] === 'moi') return await viewDsForm(null, Q);
       if (m[2] === 'sua') return await viewDsForm(decodeURIComponent(m[1]), Q);
-      return await viewDsDetail(decodeURIComponent(m[1]), Q);
+      return await viewDsDetail(decodeURIComponent(m[1]), Q, true);
     }
     if (m[0] === 'hop-dong') {
       if (!m[1]) return await viewHopDong(Q);
@@ -400,10 +471,23 @@ function fieldText(f, v) {
   if (f.t === 'cn') { const c = S.cn.find(x => x.ma === v); return c ? `${v} – ${c.ten}` : v; }
   return v;
 }
-async function viewDetail(id, Q) {
+// nhanh: vẽ ngay từ số liệu đang có, rồi lấy bản mới nhất + lịch sử ở phía sau
+const cungTrang = h => (location.hash.split('?')[0] === h) && !!$('#view');
+async function hienNhanh(sn, tai, ve, luu) {
+  const h = location.hash.split('?')[0], nap = ve({ d: sn, history: null });
+  let m; try { m = await tai(); } catch (e) { if (cungTrang(h)) { if (e.data) errorView(e); else toast(e.message, true); } return; }
+  luu(m.d); if (!cungTrang(h)) return;
+  if (JSON.stringify(m.d) !== JSON.stringify(sn) && !S.dirty && !$('dialog[open]')) ve(m); else nap(m.history);
+}
+async function viewDetail(id, Q, nhanh) {
+  const tai = async () => { const r = await call('project.get', { id }); return { d: r.project, history: r.history }; };
+  const sn = nhanh && (S.projects || []).find(x => x.id === id);
+  if (sn) return hienNhanh(sn, tai, m => veDuAn({ project: m.d, history: m.history }), upsertLocal);
+  loadingView(); const m = await tai(); veDuAn({ project: m.d, history: m.history }, Q);
+}
+function veDuAn(r, Q) {
   Q = Q || new URLSearchParams(location.hash.split('?')[1] || '');
-  loadingView();
-  const r = await call('project.get', { id }), p = r.project, P = S.perms;
+  const p = r.project, P = S.perms;
   upsertLocal(p);
   const deleted = p.daXoa === 'Có', locked = p.khoa === 'Có';
   const canEdit = !deleted && P.sua && (!locked || P.khoa) && !P.tpVanHanh;
@@ -428,7 +512,7 @@ async function viewDetail(id, Q) {
       <button role="tab" data-t="han" aria-selected="false">Hạn các mốc</button>
       ${deleted ? '' : '<button role="tab" data-t="hd" aria-selected="false">TTĐT và hợp đồng</button>'}
       <button role="tab" data-t="files" aria-selected="false">File đính kèm</button>
-      <button role="tab" data-t="hist" aria-selected="false">Lịch sử thay đổi (${r.history.length})</button>
+      <button role="tab" data-t="hist" aria-selected="false">Lịch sử thay đổi${r.history ? ` (${r.history.length})` : ''}</button>
     </div>
     <div id="tab"></div>`;
   const tabs = {
@@ -442,7 +526,7 @@ async function viewDetail(id, Q) {
         ${P.suaHan ? `<td><button class="btn ghost" data-han="${m.k}">Sửa hạn</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>
       <div class="panel-b note">Ngày khảo sát thực tế: ${p.ngayKhaoSat ? vn(p.ngayKhaoSat) : 'chưa nhập'}. Ngày làm việc không tính thứ 7, chủ nhật và ngày nghỉ lễ trong danh mục Ngày lễ. Cảnh báo trước hạn ${S.cfg.canhBaoTruoc} ngày.</div></div>`,
-    hist: () => r.history.length ? `<div class="panel"><div class="panel-b hist">${r.history.map(h => `<div class="h"><time>${esc(String(h.luc).replace('T', ' '))}</time><div><b>${esc(h.hanhDong)}</b> · ${esc(h.email)}${h.truong ? `<div class="chg">${esc(h.truong)}: <s>${esc(h.cu || '(trống)')}</s> → ${esc(h.moi || '(trống)')}</div>` : ''}${h.ghiChu ? `<div class="note">${esc(h.ghiChu)}</div>` : ''}</div></div>`).join('')}</div></div>` : `<div class="panel"><div class="empty">Chưa có thay đổi nào.</div></div>`,
+    hist: () => !r.history ? '<div class="empty muted">Đang tải…</div>' : r.history.length ? `<div class="panel"><div class="panel-b hist">${r.history.map(h => `<div class="h"><time>${esc(String(h.luc).replace('T', ' '))}</time><div><b>${esc(h.hanhDong)}</b> · ${esc(h.email)}${h.truong ? `<div class="chg">${esc(h.truong)}: <s>${esc(h.cu || '(trống)')}</s> → ${esc(h.moi || '(trống)')}</div>` : ''}${h.ghiChu ? `<div class="note">${esc(h.ghiChu)}</div>` : ''}</div></div>`).join('')}</div></div>` : `<div class="panel"><div class="empty">Chưa có thay đổi nào.</div></div>`,
     files: () => '', hd: () => ''
   };
   const show = (t, sync) => {
@@ -468,6 +552,7 @@ async function viewDetail(id, Q) {
     if (!await confirmDlg('Xóa vĩnh viễn', `Xóa vĩnh viễn <b>${esc(p.tenDuAn)}</b> khỏi cơ sở dữ liệu? Không khôi phục được. Nhật ký thay đổi vẫn được giữ.`, 'Xóa vĩnh viễn', 'danger')) return;
     act(async () => { await call('project.purge', { id: p.id }); S.projects = null; location.hash = '#/du-an'; }, 'Đã xóa vĩnh viễn');
   };
+  return h => { r.history = h; const b = $('.tabs [data-t="hist"]'); if (!b) return; b.textContent = `Lịch sử thay đổi (${h.length})`; if (b.getAttribute('aria-selected') === 'true') show('hist'); };
 }
 async function editDeadline(p, key) {
   const m = p._ms.find(x => x.k === key);
@@ -806,9 +891,15 @@ async function start() {
     return gate({ config: 'Chưa cấu hình kết nối: điền apiUrl và clientId trong file config.js (xem HUONG-DAN-TRIEN-KHAI.md).' });
   }
   try {
-    const r = await api('init');
+    const cu = await Kho.doc();
+    if (cu) {
+      S.vet = dauVet(cu); apBoot(cu);
+      $('#loading').hidden = true; $('#app').hidden = false;
+      shell(); route(); return capNhat();
+    }
+    const r = await api('boot');
     if (!r.ok) throw Object.assign(new Error(r.error), { denied: r.denied });
-    setInit(r);
+    S.vet = dauVet(r); S.luc = Date.now(); apBoot(r); Kho.ghi(r);
     $('#loading').hidden = true; $('#app').hidden = false;
     shell(); route();
   } catch (e) {

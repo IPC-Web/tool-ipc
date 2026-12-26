@@ -101,7 +101,7 @@ function alertsPanel(alerts) {
 const OV_KEYS = ['phong', 'pm', 'kv', 'cn', 'q'];
 let ALERT_CACHE = null;
 async function cachedAlerts() {
-  if (ALERT_CACHE && Date.now() - ALERT_CACHE.t < 60000) return ALERT_CACHE.a;
+  if (ALERT_CACHE) return ALERT_CACHE.a; // capNhat() làm mới ngầm
   const a = (await call('alerts.list')).alerts; ALERT_CACHE = { t: Date.now(), a }; return a;
 }
 function filterProjects(ps, f) {
@@ -258,7 +258,7 @@ const hetHanTxt = d => d.thoiHanNam === IPC.VO_HAN ? IPC.VO_HAN : !d._hetHan ? '
 function nextKy(d) { return d._periods.filter(k => k.st !== 'xong').sort((a, b) => a.han < b.han ? -1 : 1)[0]; }
 async function viewDsList(Q) {
   loadingView();
-  const list = await loadDs(true), P = S.perms;
+  const list = await loadDs(), P = S.perms;
   const f = {}; ['q', 'cbds', 'st', 'phong', 'pm', 'kv', 'cn', 'ky', 'tu', 'den'].forEach(k => { f[k] = Q.get(k) || ''; });
   const pms = [...new Set(list.map(d => d.emailCBDT))].filter(Boolean).map(e => ({ e, n: (S.userMap[e] || {}).hoTen || e })).sort((a, b) => a.n.localeCompare(b.n, 'vi'));
   // Bộ lọc mang sang từ Tổng quan, không có ô chọn trên trang này
@@ -306,9 +306,14 @@ function dsFieldText(f, v) {
   if (f.t === 'num' || f.t === 'han') return String(v).replace('.', ',');
   return v;
 }
-async function viewDsDetail(id, Q) {
-  loadingView();
-  const r = await call('ds.get', { id }), d = r.record, P = S.perms, full = d._edit === 'all';
+async function viewDsDetail(id, Q, nhanh) {
+  const tai = async () => { const r = await call('ds.get', { id }); return { d: r.record, history: r.history }; };
+  const sn = nhanh && (S.ds || []).find(x => x.id === id), qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
+  if (sn) return hienNhanh(sn, tai, m => veDoiSoat({ record: m.d, history: m.history }, qs()), upsertDs);
+  loadingView(); const m = await tai(); veDoiSoat({ record: m.d, history: m.history }, Q);
+}
+function veDoiSoat(r, Q) {
+  const d = r.record, P = S.perms, full = d._edit === 'all';
   upsertDs(d);
   const tab = Q.get('tab') || 'info';
   view().innerHTML = `<a class="back" href="#/doi-soat">${ico('back')}Danh sách đối soát</a>
@@ -325,7 +330,7 @@ async function viewDsDetail(id, Q) {
     </div></div>
     ${d._status === 'thieu' ? `<div class="alert warn">Hồ sơ còn thiếu thông tin${!d.ngayBatDau ? ', trong đó có ngày bắt đầu kỳ đối soát (ngày có khách hàng đầu tiên)' : ''}. ${d._edit ? 'Bấm Cập nhật để bổ sung.' : ''}</div>` : ''}
     ${d._choOnline ? `<div class="alert info">Dự án đã ký HĐHT, chưa có ngày online. Kỳ đối soát bắt đầu tính sau khi dự án online.</div>` : ''}
-    <div class="tabs" role="tablist"><button role="tab" data-t="info">Thông tin</button><button role="tab" data-t="ky">Kỳ đối soát (${d._periods.length})</button><button role="tab" data-t="files">File đính kèm</button><button role="tab" data-t="hist">Lịch sử thay đổi (${r.history.length})</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-t="info">Thông tin</button><button role="tab" data-t="ky">Kỳ đối soát (${d._periods.length})</button><button role="tab" data-t="files">File đính kèm</button><button role="tab" data-t="hist">Lịch sử thay đổi${r.history ? ` (${r.history.length})` : ''}</button></div>
     <div id="tab"></div>`;
   const tabs = {
     info: () => `<div class="panel"><div class="panel-b"><dl class="kv">${IPC.DS_FIELDS.map(f => { const t = dsFieldText(f, d[f.k]); return `<div class="${f.wide ? 'wide' : ''}"><dt>${esc(f.l)}</dt><dd class="${t ? '' : 'none'}">${t ? esc(t) : 'Chưa nhập'}</dd></div>`; }).join('')}</dl></div></div>`,
@@ -336,7 +341,7 @@ async function viewDsDetail(id, Q) {
         ${full ? `<td><div class="actions">${k.st === 'xong' ? `<button class="btn ghost" data-ky="${k.loai}|${k.n}|">Mở lại</button>` : `<button class="btn ghost" data-ky="${k.loai}|${k.n}|Đã đối soát">Đã đối soát</button><button class="btn ghost" data-ky="${k.loai}|${k.n}|Đã thanh toán">Đã thanh toán</button>`}</div></td>` : ''}</tr>`).join('')}
       </tbody></table></div><div class="panel-b note">Kỳ n hết vào ngày bắt đầu kỳ đối soát + n × độ dài kỳ, phải hoàn tất trong ${d.soNgayDS || IPC.cfgNum(S.cfg, 'thoiGianDoiSoat')} ngày sau đó. Hệ thống nhắc từ ngày hết kỳ cho đến khi bấm Đã đối soát hoặc Đã thanh toán. Danh sách hiện các kỳ đã đến hạn và kỳ kế tiếp, không vượt ngày hết hạn HĐHT.</div></div>`
       : `<div class="panel"><div class="empty"><h3>Chưa tính được kỳ đối soát</h3><p>Cần ngày bắt đầu kỳ đối soát và ít nhất một loại đối soát chọn "Có" kèm kỳ (tháng, quý, 6 tháng, năm).</p></div></div>`,
-    hist: () => r.history.length ? `<div class="panel"><div class="panel-b hist">${r.history.map(h => `<div class="h"><time>${esc(String(h.luc).replace('T', ' '))}</time><div><b>${esc(h.hanhDong)}</b> · ${esc(h.email)}${h.truong ? `<div class="chg">${esc(h.truong)}: <s>${esc(h.cu || '(trống)')}</s> → ${esc(h.moi || '(trống)')}</div>` : ''}${h.ghiChu ? `<div class="note">${esc(h.ghiChu)}</div>` : ''}</div></div>`).join('')}</div></div>` : `<div class="panel"><div class="empty">Chưa có thay đổi nào.</div></div>`,
+    hist: () => !r.history ? '<div class="empty muted">Đang tải…</div>' : r.history.length ? `<div class="panel"><div class="panel-b hist">${r.history.map(h => `<div class="h"><time>${esc(String(h.luc).replace('T', ' '))}</time><div><b>${esc(h.hanhDong)}</b> · ${esc(h.email)}${h.truong ? `<div class="chg">${esc(h.truong)}: <s>${esc(h.cu || '(trống)')}</s> → ${esc(h.moi || '(trống)')}</div>` : ''}${h.ghiChu ? `<div class="note">${esc(h.ghiChu)}</div>` : ''}</div></div>`).join('')}</div></div>` : `<div class="panel"><div class="empty">Chưa có thay đổi nào.</div></div>`,
     files: () => ''
   };
   const show = (t, sync) => {
@@ -371,6 +376,7 @@ async function viewDsDetail(id, Q) {
     if (lyDo === null) return;
     try { await call('ds.delete', { id: d.id, lyDo }); S.ds = null; toast('Đã xóa hồ sơ'); location.hash = '#/doi-soat'; } catch (e) { toast(e.message, true); }
   };
+  return h => { r.history = h; const b = $('.tabs [data-t="hist"]'); if (!b) return; b.textContent = `Lịch sử thay đổi (${h.length})`; if (b.getAttribute('aria-selected') === 'true') show('hist'); };
 }
 
 /* ================= Đối soát: biểu mẫu ================= */

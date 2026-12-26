@@ -399,3 +399,9 @@ label.f { align-content: start; }
 .t.kpi th:first-child, .t.kpi td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
 .t.kpi th:first-child { background: #F8FAFC; }
 .t.kpi .tag { white-space: nowrap; }
+
+/* Báo đang lấy số liệu mới ở phía sau */
+#sync { position: fixed; right: 20px; bottom: 20px; display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-radius: 8px; background: #fff; border: 1px solid var(--line); color: var(--ink-2); font-size: 13px; box-shadow: 0 4px 14px rgba(16, 38, 73, .12); z-index: 50; }
+#sync[hidden] { display: none; }
+#sync button { border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; padding: 4px; }
+@media (max-width: 760px) { #sync { right: 12px; bottom: 84px; } }
